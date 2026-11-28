@@ -164,15 +164,8 @@ public sealed class GuardCommand(
             return command;
         }
 
-        var trimmed = Path.GetFullPath(root).TrimEnd('\\', '/');
-        var forms = new List<string> { trimmed, trimmed.Replace('\\', '/') };
-        if (OperatingSystem.IsWindows() && trimmed.Length > 2 && trimmed[1] == ':')
-        {
-            forms.Add($"/{char.ToLowerInvariant(trimmed[0])}{trimmed[2..].Replace('\\', '/')}");
-        }
-
         var options = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? RegexOptions.IgnoreCase : RegexOptions.None;
-        foreach (var form in forms.Distinct(StringComparer.Ordinal))
+        foreach (var form in GuardStepEvaluator.CheckoutPathForms(Path.GetFullPath(root)))
         {
             command = Regex.Replace(command, Regex.Escape(form) + @"(?=[\\/'""\s;&|)]|$)", ".", options);
         }

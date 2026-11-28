@@ -82,4 +82,13 @@ public sealed class GuardCopyPathTests
         var otherCopy = Path.Combine(Path.GetDirectoryName(root)!, "c2", "src", "app.mjs");
         Assert.NotNull(GuardStepEvaluator.CheckBuildTargetPath(otherCopy, repo, step));
     }
+
+    [Fact]
+    public void CheckoutPathForms_CoverTheWindowsForwardSlashAndGitBashSpellings()
+    {
+        var forms = GuardStepEvaluator.CheckoutPathForms(@"D:\Repos\.hoshin\copies\c1\");
+
+        Assert.Equal([@"D:\Repos\.hoshin\copies\c1", "D:/Repos/.hoshin/copies/c1", "/d/Repos/.hoshin/copies/c1"], forms);
+        Assert.Equal(["/ws/.hoshin/copies/c1"], GuardStepEvaluator.CheckoutPathForms("/ws/.hoshin/copies/c1"));
+    }
 }

@@ -13,6 +13,22 @@ public static class GuardStepEvaluator
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
+    /// <summary>
+    /// The spellings of a checkout's absolute path a shell command may use: as given, with forward slashes, and for a
+    /// Windows drive path the Git Bash form (<c>D:\Repos\x</c> → <c>/d/Repos/x</c>). Pure, so every form is testable on any OS.
+    /// </summary>
+    public static IReadOnlyList<string> CheckoutPathForms(string fullRoot)
+    {
+        var trimmed = fullRoot.TrimEnd('\\', '/');
+        var forms = new List<string> { trimmed, trimmed.Replace('\\', '/') };
+        if (trimmed.Length > 2 && trimmed[1] == ':' && char.IsAsciiLetter(trimmed[0]))
+        {
+            forms.Add($"/{char.ToLowerInvariant(trimmed[0])}{trimmed[2..].Replace('\\', '/')}");
+        }
+
+        return forms.Distinct(StringComparer.Ordinal).ToList();
+    }
+
     public static string? CheckBuildTargetPath(string filePath, WorkflowRepo repo, CurrentStep step)
     {
         var full = Path.GetFullPath(filePath, repo.Root);
