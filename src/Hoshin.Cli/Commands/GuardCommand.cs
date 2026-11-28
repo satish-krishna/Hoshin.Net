@@ -118,6 +118,10 @@ public sealed class GuardCommand(
             return (null, null);
         }
 
+        // The change's checkout may itself sit under a protected folder name (a copy lives in
+        // <workspace>/.hoshin/copies/<change>), so the shell rules read paths in it relative to it.
+        ev = ev with { CommandLine = RelativeToCheckout(ev.CommandLine, repo.Root) };
+
         // 2. Static rules apply to every tool call in the active run and are traced against repo.
         var staticReason = StaticRefusal(ev, repo);
         if (staticReason is not null)
@@ -152,11 +156,38 @@ public sealed class GuardCommand(
         return (repo, stepReason);
     }
 
+    /// <summary>Rewrites the checkout's absolute path in a shell command (Windows, forward-slash and Git Bash forms) to <c>.</c>.</summary>
+    private static string? RelativeToCheckout(string? command, string root)
+    {
+        if (string.IsNullOrEmpty(command))
+        {
+            return command;
+        }
+
+        var trimmed = Path.GetFullPath(root).TrimEnd('\\', '/');
+        var forms = new List<string> { trimmed, trimmed.Replace('\\', '/') };
+        if (OperatingSystem.IsWindows() && trimmed.Length > 2 && trimmed[1] == ':')
+        {
+            forms.Add($"/{char.ToLowerInvariant(trimmed[0])}{trimmed[2..].Replace('\\', '/')}");
+        }
+
+        var options = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? RegexOptions.IgnoreCase : RegexOptions.None;
+        foreach (var form in forms.Distinct(StringComparer.Ordinal))
+        {
+            command = Regex.Replace(command, Regex.Escape(form) + @"(?=[\\/'""\s;&|)]|$)", ".", options);
+        }
+
+        return command;
+    }
+
     private static WorkflowRepo ResolveBuildTargetRepo(ResolvedHookRun resolved)
     {
         var repo = resolved.WorkflowRepo;
+
+        // A session in the master builds in the change's checkout (its copy, when it has one), never in the master's main checkout.
         if (string.IsNullOrWhiteSpace(resolved.SessionRepoRoot)
-            || PathHelpers.PathsEqual(resolved.SessionRepoRoot, repo.Root))
+            || PathHelpers.PathsEqual(resolved.SessionRepoRoot, repo.Root)
+            || (!string.IsNullOrWhiteSpace(resolved.MasterMainRoot) && PathHelpers.PathsEqual(resolved.SessionRepoRoot, resolved.MasterMainRoot)))
         {
             return repo;
         }

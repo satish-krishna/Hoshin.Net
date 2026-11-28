@@ -16,7 +16,7 @@ public static class GuardStepEvaluator
     public static string? CheckBuildTargetPath(string filePath, WorkflowRepo repo, CurrentStep step)
     {
         var full = Path.GetFullPath(filePath, repo.Root);
-        if (ProtectedPaths.IsProtectedDirectoryPath(full))
+        if (ProtectedPaths.IsProtectedDirectoryPath(full, repo.Root))
         {
             return "The change's documents in .hoshin/, .agents/, .claude-plugin/, and .git/ are not edited during a build.";
         }
