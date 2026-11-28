@@ -19,6 +19,10 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
     public static string RedValueFor(WorkflowTask task) =>
         task.Test is { Length: > 0 } ? "observed" : "not observed: no testable behavior";
 
+    /// <summary>The build log's <c>red</c> for a passed verdict: a test-only task records why Red was not observed.</summary>
+    public static string RedValueFor(WorkflowTask task, string? verdictRed) =>
+        string.Equals(verdictRed, RedGreenPolicy.TestOnlyRedSummary, StringComparison.Ordinal) ? verdictRed! : RedValueFor(task);
+
     public string AppendEntry(
         string changeFolder,
         string repoName,

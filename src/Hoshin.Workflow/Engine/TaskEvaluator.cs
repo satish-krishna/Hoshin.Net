@@ -161,7 +161,7 @@ public sealed class TaskEvaluator(
         var commits = string.IsNullOrEmpty(verdict.TestCommit)
             ? new[] { verdict.Head }
             : [verdict.TestCommit, verdict.Head];
-        var logPath = _buildLog.AppendEntry(masterRepo.ChangeFolder, targetRepo.RepoKey, task.Id, commits, BuildLogWriter.RedValueFor(task));
+        var logPath = _buildLog.AppendEntry(masterRepo.ChangeFolder, targetRepo.RepoKey, task.Id, commits, BuildLogWriter.RedValueFor(task, verdict.Red));
         var logRel = Path.GetRelativePath(masterRepo.Root, logPath).Replace('\\', '/');
         var logCommit = _gitCommitter.CommitPaths(
             masterRepo.Root,
