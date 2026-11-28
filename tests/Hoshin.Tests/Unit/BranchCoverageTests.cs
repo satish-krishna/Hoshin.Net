@@ -433,6 +433,40 @@ public sealed class BranchCoverageTests
     }
 
     [Fact]
+    public void TestOnlyVerdict_CoversItsRefusalAndRollbackBranchesWithoutProcesses()
+    {
+        using var tmp = new TempDir("hoshin-cov-test-only-");
+        var repoDir = Path.Combine(tmp.Path, "repo");
+        Directory.CreateDirectory(repoDir);
+        var repo = new WorkflowRepo(repoDir, Path.Combine(repoDir, ".git"), Path.Combine(repoDir, ".hoshin"), TestServices.Git, TestServices.Git, TestServices.FileSystem, TestServices.Ledger);
+        var now = DateTimeOffset.UtcNow;
+        var task = new WorkflowTask("T1", "Fix the test", "Wait for the right thing", ["dotnet", "test"], Files: ["tests/T1Tests.cs"]);
+        var state = MakeState(plan: SamplePlan(task));
+        var policy = new RedGreenPolicy();
+        List<WorkingTreeChange> testChange = [new("tests/T1Tests.cs", false, false)];
+        var ok = new AllowListedCommandResult(0, "green", false, TimeSpan.Zero);
+
+        // Nothing changed at all.
+        var none = policy.EvaluateAndCommit(new TaskEvaluationContext(repo, state, task, 1, "start", [], new StubGitWorktrees(), new StubGitCommitter(_ => new GitCommitOutcome(true, "sha", null, "")), new SequenceRunner(), now));
+        Assert.Contains(none.Reasons, r => r.Contains("no test file was added or modified", StringComparison.Ordinal));
+
+        // The test commit fails: reset, not passed.
+        var commitFail = new StubGitCommitter(_ => new GitCommitOutcome(false, null, "hook failed", ""));
+        var failed = policy.EvaluateAndCommit(new TaskEvaluationContext(repo, state, task, 1, "start", testChange, new StubGitWorktrees(), commitFail, new SequenceRunner(ok), now));
+        Assert.False(failed.Passed);
+        Assert.Equal(1, commitFail.Resets);
+        Assert.Contains(failed.Reasons, r => r.StartsWith("git: test commit failed", StringComparison.Ordinal));
+
+        // Green in the working tree, red at the commit: reset, not passed, and a timeout says so.
+        var committed = new StubGitCommitter(_ => new GitCommitOutcome(true, "sha12345", null, ""));
+        var headTimeout = policy.EvaluateAndCommit(new TaskEvaluationContext(repo, state, task, 1, "start", testChange, new StubGitWorktrees(), committed,
+            new SequenceRunner(ok, new AllowListedCommandResult(-1, "", true, TimeSpan.FromSeconds(5))), now));
+        Assert.False(headTimeout.Passed);
+        Assert.Equal(1, committed.Resets);
+        Assert.Contains(headTimeout.Reasons, r => r.StartsWith("green:", StringComparison.Ordinal) && r.Contains("timed out", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TaskVerdictPolicies_CoverAllFailureAndRollbackBranchesWithoutProcesses()
     {
         using var tmp = new TempDir("hoshin-cov-policy-");
