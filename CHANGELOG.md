@@ -9,6 +9,11 @@ All notable changes to **Hoshin.Net** are documented in this file.
 - **`Hoshin.Agents` (Microsoft Agent Framework 1.28):** `HoshinAgentHost`, `IRoleAgents`/`ChatClientRoleAgents`, `IHumanChannel`, `ScopedWorkspace` and `ScopedTools` (`read_file`, `list_files`, `write_file`, `delete_file`, `run_command`, `ask_person`), `HoshinAgentHostOptions` and `HoshinAgents.CreateHost`. Packed as `Hoshin.Agents.<version>.nupkg`.
 - **Local Claude Code marketplace:** the packager writes `artifacts/.claude-plugin/marketplace.json` (`hoshin-net`), so `claude plugin install hoshin@hoshin-net` installs the bundle.
 - **`/hoshin:decline <reason>` at approval (R22)** and **per-session handoff isolation in multi-repository builds (R23)**, from `fix/round-3`.
+- **Test-only tasks (D5, real run 1 F6):** a task with a `test` command whose plan `files` are all test files changes only tests. Its verdict refuses production changes, needs Green in the working tree and at the commit, records one `test(<scope>): <title>` commit, and logs Red as `not observed: the task changes only tests`. Before, a change that only fixes a test could pass in neither shape.
+- **`/hoshin:reopen <intent|spec|plan>` packaged as an engineer-only skill** (R19's half). The typed reopen already existed in the hooks and the driver.
+
+### Fixed
+- **The guard no longer refuses every write in a change's copy (real run 1, F3).** A copy lives under `<workspace>/.hoshin/copies/<change>`, and the guard matched `.hoshin` anywhere in the path. It now judges paths below the checkout's root, builds in the change's checkout when the session is in the master, and reads the checkout's absolute path in shell commands as `.`. The run state, the change folder, `.hoshin.json` and git mutations stay refused.
 
 ### Changed
 - **`HoshinServices` moved to `Hoshin.Workflow.Hosting`** so every host composes the same graph; the CLI's hook types are in `Hoshin.Cli.HookServices`.

@@ -35,14 +35,22 @@ public static class ProtectedPaths
             && (norm.Equals(changeRel, PathComparison) || norm.StartsWith(changeRel + "/", PathComparison));
     }
 
-    /// <summary>Returns true if a resolved full path lies inside any protected workflow directory (<c>.hoshin/</c>, <c>.git/</c>, <c>.agents/</c>, <c>.claude-plugin/</c>).</summary>
-    public static bool IsProtectedDirectoryPath(string fullPath)
+    /// <summary>
+    /// Returns true if a resolved full path lies inside any protected workflow directory (<c>.hoshin/</c>, <c>.git/</c>,
+    /// <c>.agents/</c>, <c>.claude-plugin/</c>). Inside <paramref name="repoRoot"/> only the part below the root counts,
+    /// because the root itself may sit under one of those names: a change's copy lives in
+    /// <c>&lt;workspace&gt;/.hoshin/copies/&lt;change&gt;</c>. A path outside the root is judged whole.
+    /// </summary>
+    public static bool IsProtectedDirectoryPath(string fullPath, string repoRoot)
     {
         var sep = Path.DirectorySeparatorChar;
+        var relative = Path.GetRelativePath(repoRoot, fullPath);
+        var inside = !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + sep, StringComparison.Ordinal);
+        var judged = inside ? sep + relative : fullPath;
         foreach (var dir in ProtectedDirectories)
         {
-            if (fullPath.Contains($"{sep}{dir}{sep}", PathComparison)
-                || fullPath.EndsWith($"{sep}{dir}", PathComparison))
+            if (judged.Contains($"{sep}{dir}{sep}", PathComparison)
+                || judged.EndsWith($"{sep}{dir}", PathComparison))
             {
                 return true;
             }

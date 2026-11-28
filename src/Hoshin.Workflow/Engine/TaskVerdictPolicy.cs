@@ -90,6 +90,8 @@ public sealed class NoTestPolicy : ITaskVerdictPolicy
 /// </summary>
 public sealed class RedGreenPolicy : ITaskVerdictPolicy
 {
+    public const string TestOnlyRedSummary = "not observed: the task changes only tests";
+
     public bool AppliesTo(WorkflowTask task) => task.Test is { Length: > 0 };
 
     public WorkflowVerdict EvaluateAndCommit(TaskEvaluationContext context)
@@ -101,15 +103,19 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         var taskTestFiles = WorkflowRepo.ExtractTestFilesFromArgv(testCmd, context.Repo.Root, plan.EffectiveTestPatterns);
         var testChanges = context.Changed.Where(c => WorkflowRepo.IsTestPath(c.Path, plan.EffectiveTestPatterns, taskTestFiles)).ToList();
         var prodChanges = context.Changed.Where(c => !WorkflowRepo.IsTestPath(c.Path, plan.EffectiveTestPatterns, taskTestFiles)).ToList();
+        var taskEnv = AllowListedCommandRunner.CollectAdditionalEnvironment(plan.EnvAllow);
+        var taskTimeout = plan.EffectiveTaskTimeout(task);
+
+        if (IsTestOnly(task, plan))
+        {
+            return EvaluateTestOnly(context, testCmd, testChanges, prodChanges, taskEnv, taskTimeout);
+        }
 
         var orderProblems = ValidateTestAndProdPartition(task.Id, testChanges, prodChanges);
         if (orderProblems.Count > 0)
         {
             return Failed(context, "not observed: missing test or production changes", orderProblems);
         }
-
-        var taskEnv = AllowListedCommandRunner.CollectAdditionalEnvironment(plan.EnvAllow);
-        var taskTimeout = plan.EffectiveTaskTimeout(task);
 
         if (VerifyWorkingTreeGreen(context, testCmd, taskEnv, taskTimeout) is { } preFail)
         {
@@ -135,6 +141,67 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         }
 
         return CommitTwoPhaseAndVerifyGreen(context, testCmd, testChanges, prodChanges, redCheck.Summary, taskEnv, taskTimeout);
+    }
+
+    /// <summary>
+    /// A task that changes only tests (D5's second kind): it has a test command and every file the plan names for it is a
+    /// test file. Declared by the plan, so a task that names a production file still needs a production change.
+    /// </summary>
+    public static bool IsTestOnly(WorkflowTask task, WorkflowPlan plan)
+    {
+        if (task.Test is not { Length: > 0 } testCmd || task.Files is not { Count: > 0 } files)
+        {
+            return false;
+        }
+
+        var taskTestFiles = WorkflowRepo.ExtractTestFilesFromArgv(testCmd, null, plan.EffectiveTestPatterns);
+        return files.All(f => WorkflowRepo.IsTestPath(f, plan.EffectiveTestPatterns, taskTestFiles));
+    }
+
+    /// <summary>
+    /// Verifies a test-only task: no production file changed, Green in the working tree, one <c>test</c> commit, and Green
+    /// at that commit. Red cannot be observed for a change that only touches tests, so it is recorded as not observed.
+    /// </summary>
+    private static WorkflowVerdict EvaluateTestOnly(
+        TaskEvaluationContext context,
+        string[] testCmd,
+        List<WorkingTreeChange> testChanges,
+        List<WorkingTreeChange> prodChanges,
+        IReadOnlyDictionary<string, string>? taskEnv,
+        TimeSpan taskTimeout)
+    {
+        var task = context.Task;
+        if (prodChanges.Count > 0)
+        {
+            return Failed(context, TestOnlyRedSummary, [$"order: {task.Id} changes only tests, but production files changed: {string.Join(", ", prodChanges.Select(c => c.Path))}"]);
+        }
+
+        if (testChanges.Count == 0)
+        {
+            return Failed(context, TestOnlyRedSummary, [$"order: no test file was added or modified for {task.Id}"]);
+        }
+
+        if (VerifyWorkingTreeGreen(context, testCmd, taskEnv, taskTimeout) is { } greenFail)
+        {
+            return greenFail;
+        }
+
+        var plan = context.State.Plan;
+        var trailers = $"Plan-Task: {task.Id}\nGenerated-By: hoshin";
+        var commit = context.GitCommitter.CommitPaths(context.Repo.Root, testChanges.Select(c => c.Path).ToArray(), [$"test({plan.Scope}): {task.Title}", trailers]);
+        if (!commit.Ok || string.IsNullOrEmpty(commit.Sha))
+        {
+            return ResetAndFail(context, TestOnlyRedSummary, $"git: test commit failed: {TaskCommitHelpers.Squash(commit.Error ?? commit.Output)}");
+        }
+
+        var greenHead = context.Runner.Run(context.Repo.Root, testCmd, taskTimeout, taskEnv);
+        if (!greenHead.Ok)
+        {
+            var kind = greenHead.TimedOut ? $"timed out after {(int)taskTimeout.TotalSeconds}s" : "failed";
+            return ResetAndFail(context, TestOnlyRedSummary, $"green: `{string.Join(' ', testCmd)}` {kind} at HEAD: {TaskCommitHelpers.Squash(greenHead.Tail(15))}");
+        }
+
+        return new WorkflowVerdict(task.Id, context.Attempt, commit.Sha, true, TestOnlyRedSummary, [], context.At);
     }
 
     private static List<string> ValidateTestAndProdPartition(

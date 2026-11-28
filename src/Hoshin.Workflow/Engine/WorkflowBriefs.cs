@@ -38,7 +38,13 @@ public static class WorkflowBriefs
         b.AppendLine();
         b.AppendLine("## What to hand back");
         b.AppendLine();
-        if (task.Test is { Length: > 0 })
+        if (RedGreenPolicy.IsTestOnly(task, state.Plan))
+        {
+            b.AppendLine("1. This task changes only tests: make the test change it describes without changing any production file, and leave its test command passing. It is committed as one `test` commit; Red is recorded as not observed.");
+            b.AppendLine("2. Edit only the working tree. Do not commit, stage, or push, and do not edit `.hoshin/`, `.git/`, or `.agents/`.");
+            b.AppendLine("3. Reply with two or three sentences summarizing what you changed and what the test now proves.");
+        }
+        else if (task.Test is { Length: > 0 })
         {
             b.AppendLine("1. Write the new failing test first, verify it fails for the right reason, then implement the production change so the test passes.");
             b.AppendLine("2. Edit only the working tree. Do not commit, stage, or push, and do not edit `.hoshin/`, `.git/`, or `.agents/`.");
