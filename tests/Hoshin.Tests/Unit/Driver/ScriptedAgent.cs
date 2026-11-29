@@ -169,6 +169,9 @@ internal sealed partial class ScriptedAgent
             {
               "id": "T1",
               "repo": "app",
+              "kind": "red-green",
+              "creates": ["test/shout.test.mjs"],
+              "updates": ["src/greet.mjs"],
               "depends_on": [],
               "covers": ["{{covers}}"],
               "test": ["node", "--test", "test/shout.test.mjs"]

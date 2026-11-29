@@ -372,6 +372,9 @@ public sealed class WorkspaceLifecycleAcceptanceTests
                     {
                       "id": "T1",
                       "repo": "api",
+                      "kind": "red-green",
+                      "creates": ["test/multiply.test.mjs"],
+                      "updates": ["src/calc.mjs"],
                       "depends_on": [],
                       "covers": ["R1.1"],
                       "compile": ["node", "build.mjs"],
@@ -393,6 +396,9 @@ public sealed class WorkspaceLifecycleAcceptanceTests
                     {
                       "id": "T2",
                       "repo": "web",
+                      "kind": "red-green",
+                      "creates": ["test/shout.test.mjs"],
+                      "updates": ["src/greet.mjs"],
                       "depends_on": [],
                       "covers": ["R2.1"],
                       "test": ["node", "node_modules/testkit/run.mjs", "test/shout.test.mjs"]

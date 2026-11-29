@@ -19,7 +19,7 @@
 
 ```jsonc
 { "id": "T2",
-  "repo": "app" }
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app" }
 ```
 
 #### Change

@@ -46,7 +46,7 @@ public sealed class RedCompileAndToolsTests
                 ```jsonc
                 {
                   "id": "T1",
-                  "repo": "repo",
+                  "kind": "red-green", "updates": ["test/multiply.test.mjs"], "repo": "repo",
                   "compile": ["node", "build.mjs"],
                   "test": ["node", "--test", "test/multiply.test.mjs"]
                 }
@@ -111,7 +111,7 @@ public sealed class RedCompileAndToolsTests
                 ```jsonc
                 {
                   "id": "T2",
-                  "repo": "repo",
+                  "kind": "red-green", "updates": ["test/shout.test.mjs"], "repo": "repo",
                   "test": ["node", "node_modules/testkit/run.mjs", "test/shout.test.mjs"]
                 }
                 ```
@@ -183,7 +183,7 @@ public sealed class RedCompileAndToolsTests
                 ```jsonc
                 {
                   "id": "T1",
-                  "repo": "repo",
+                  "kind": "red-green", "updates": ["test/a.test.mjs"], "repo": "repo",
                   "compile": ["node", "build.mjs"],
                   "test": ["node", "--test", "test/a.test.mjs"]
                 }
@@ -243,7 +243,7 @@ public sealed class RedCompileAndToolsTests
                 ### T1: Check linkDirs
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "compile": ["node", "build.mjs"], "test": ["node", "--test", "test/a.test.mjs"] }
+                { "id": "T1", "kind": "red-green", "updates": ["test/a.test.mjs"], "repo": "repo", "compile": ["node", "build.mjs"], "test": ["node", "--test", "test/a.test.mjs"] }
                 ```
 
                 #### Change

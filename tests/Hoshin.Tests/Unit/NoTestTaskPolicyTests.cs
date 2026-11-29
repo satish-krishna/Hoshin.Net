@@ -28,7 +28,7 @@ public sealed class NoTestTaskPolicyTests
                 ### T1: Bump app timeout config
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "files": ["config/app.json"], "test": null }
+                { "id": "T1", "kind": "no-test", "repo": "repo", "updates": ["config/app.json"], "test": null }
                 ```
 
                 #### Change

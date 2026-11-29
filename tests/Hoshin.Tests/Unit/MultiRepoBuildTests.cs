@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hoshin.Cli.Hooks;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Xunit;
 
@@ -219,7 +220,7 @@ public sealed class MultiRepoBuildTests
             ### T1: Add app helper
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/app.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/app.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/app.test.mjs"] }
             ```
 
             #### Change
@@ -231,7 +232,7 @@ public sealed class MultiRepoBuildTests
             ### T2: Add api helper
 
             ```jsonc
-            { "id": "T2", "repo": "api", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/api.test.mjs"] }
+            { "id": "T2", "kind": "red-green", "updates": ["test/api.test.mjs"], "repo": "api", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/api.test.mjs"] }
             ```
 
             #### Change
@@ -320,8 +321,8 @@ public sealed class MultiRepoBuildTests
     [Fact]
     public void Next_OrdersMultiRepoTasksByScheduleDependencies()
     {
-        var t1Web = new WorkflowTask("T1", "Web consumer", "Use api", ["node", "-e", "process.exit(0)"], Repo: "web", DependsOn: ["T2"]);
-        var t2Api = new WorkflowTask("T2", "API provider", "Add endpoint", ["node", "-e", "process.exit(0)"], Repo: "api", DependsOn: []);
+        var t1Web = new WorkflowTask("T1", "Web consumer", "Use api", PlanTaskKind.RedGreen, [], [], [], ["node", "-e", "process.exit(0)"], Repo: "web", DependsOn: ["T2"]);
+        var t2Api = new WorkflowTask("T2", "API provider", "Add endpoint", PlanTaskKind.RedGreen, [], [], [], ["node", "-e", "process.exit(0)"], Repo: "api", DependsOn: []);
         var plan = new WorkflowPlan("c1", "demo", "main", [t1Web, t2Api], []);
         var missingDoc = new WorkflowDocState("/repo/intent.md", false, false, false, null, null);
         var acceptedPlan = new WorkflowDocState("/repo/plan.md", true, true, false, "accepted", "accepted");
@@ -448,7 +449,7 @@ public sealed class MultiRepoBuildTests
             ### T1: Add app helper
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/app.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/app.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/app.test.mjs"] }
             ```
 
             #### Change
@@ -460,7 +461,7 @@ public sealed class MultiRepoBuildTests
             ### T2: Add api helper
 
             ```jsonc
-            { "id": "T2", "repo": "api", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/api.test.mjs"] }
+            { "id": "T2", "kind": "red-green", "updates": ["test/api.test.mjs"], "repo": "api", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/api.test.mjs"] }
             ```
 
             #### Change

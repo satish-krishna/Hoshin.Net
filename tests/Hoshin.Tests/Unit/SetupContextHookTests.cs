@@ -33,7 +33,7 @@ public sealed class SetupContextHookTests
                 ### T1: Add sub
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
+                { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
                 ```
 
                 #### Tests

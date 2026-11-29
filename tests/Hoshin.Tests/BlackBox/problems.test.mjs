@@ -38,7 +38,7 @@ const task = (id, { fields, tests = true } = {}) =>
   [
     `### ${id}: Do it`,
     '',
-    ...(fields === null ? [] : [`${FENCE}jsonc`, fields ?? `{\n  "id": "${id}",\n  "repo": "app"\n}`, FENCE, '']),
+    ...(fields === null ? [] : [`${FENCE}jsonc`, fields ?? `{\n  "id": "${id}",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/${id}.ts"]\n}`, FENCE, '']),
     '#### Change',
     '',
     'Change.',
@@ -97,7 +97,7 @@ const cases = [
   {
     name: "plan: a task's heading and fields name different tasks",
     rel: 'plan.md',
-    body: plan(task('T7', { fields: '{\n  "id": "T8",\n  "repo": "app"\n}' })),
+    body: plan(task('T7', { fields: '{\n  "id": "T8",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/a.ts"]\n}' })),
     at: '"id": "T8"',
     message: 'heading says T7, fields say T8',
   },
@@ -111,7 +111,7 @@ const cases = [
   {
     name: 'plan: a task names a repository the system does not list',
     rel: 'plan.md',
-    body: plan(task('T7', { fields: '{\n  "id": "T7",\n  "repo": "billing"\n}' })),
+    body: plan(task('T7', { fields: '{\n  "id": "T7",\n  "repo": "billing",\n  "kind": "no-test",\n  "creates": ["src/a.ts"]\n}' })),
     repos: ['app', 'web'],
     at: '"repo": "billing"',
     message: 'task T7 names repository billing, not in system kata',

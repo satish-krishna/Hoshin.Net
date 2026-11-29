@@ -34,7 +34,7 @@ public sealed class BaseBranchChecksTests
                 ### T1: First
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change
@@ -100,7 +100,7 @@ public sealed class BaseBranchChecksTests
                 ### T1: First
 
                 ```jsonc
-                { "id": "T1", "repo": "app", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "app", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change

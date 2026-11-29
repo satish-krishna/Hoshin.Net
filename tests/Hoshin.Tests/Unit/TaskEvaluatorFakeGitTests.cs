@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
@@ -26,7 +27,7 @@ public sealed class TaskEvaluatorFakeGitTests
         var ledgerStore = new Hoshin.Workflow.Events.LedgerStore(fakeGit, fs);
         var repo = new WorkflowRepo(repoRoot, gitDir, changeDir, fakeGit, fakeGit, fs, ledgerStore);
 
-        var task = new WorkflowTask("T1", "add greeting", "Implement greet", ["fake-test", "test/t1.test.mjs"]);
+        var task = new WorkflowTask("T1", "add greeting", "Implement greet", PlanTaskKind.RedGreen, [], [], [], ["fake-test", "test/t1.test.mjs"]);
         var plan = new WorkflowPlan("c1", "demo", "main", [task], []);
         var missingDoc = new WorkflowDocState(Path.Combine(changeDir, "intent.md"), false, false, false, null, null);
         var state = new WorkflowState(repoRoot, changeDir, plan, fakeGit.HeadSha, Hoshin.Workflow.Events.LedgerStore.Empty(), null, missingDoc, missingDoc, missingDoc);

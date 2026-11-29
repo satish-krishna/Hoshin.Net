@@ -270,7 +270,7 @@ public sealed class LifecycleEventsAndBuildLogTests
             ### T1: Add one helper
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/t1.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "supports": [], "test": ["node", "--test", "test/t1.test.mjs"] }
             ```
 
             #### Change
@@ -282,7 +282,7 @@ public sealed class LifecycleEventsAndBuildLogTests
             ### T2: Add two helper
 
             ```jsonc
-            { "id": "T2", "repo": "app", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/t2.test.mjs"] }
+            { "id": "T2", "kind": "red-green", "updates": ["test/t2.test.mjs"], "repo": "app", "depends_on": ["T1"], "covers": ["R1.2"], "supports": [], "test": ["node", "--test", "test/t2.test.mjs"] }
             ```
 
             #### Change

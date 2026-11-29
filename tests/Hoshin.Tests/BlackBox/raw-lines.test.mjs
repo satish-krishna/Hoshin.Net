@@ -26,7 +26,7 @@ const unread = (rel, text, key) => `${rel}:${lineOf(text, key)}: ${keyText(key)}
 
 const PLAN_HEAD = '```jsonc\n{\n  "layout": 2,\n  "system": "demo"\n}\n```\n\n# Plan: Example\n\n## Tasks\n\n';
 const planTask = (n, change = 'Change it.') =>
-  `### T${n}: Task ${n}\n\n\`\`\`jsonc\n{\n  "id": "T${n}",\n  "repo": "app"\n}\n\`\`\`\n\n#### Change\n\n${change}\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n\n`;
+  `### T${n}: Task ${n}\n\n\`\`\`jsonc\n{\n  "id": "T${n}",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/T${n}.ts"]\n}\n\`\`\`\n\n#### Change\n\n${change}\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n\n`;
 const LOG_HEAD = '```jsonc\n{ "layout": 2 }\n```\n\n# Build log\n\n';
 const logEntry = (n, prose = '') => `### T${n}\n\n\`\`\`jsonc\n{\n  "task": "T${n}",\n  "commits": ["abc123${n}"]\n}\n\`\`\`\n\n${prose}`;
 const REVIEW_HEAD =
@@ -108,7 +108,7 @@ test('a three-backtick block quoting a blockquoted fence passes', () => {
 });
 
 test('a stray fence followed by a four-backtick fields block is reported', () => {
-  const second = planTask(2).replace('```jsonc', '````jsonc').replace('"repo": "app"\n}\n```', '"repo": "app"\n}\n````');
+  const second = planTask(2).replace('```jsonc', '````jsonc').replace('"creates": ["src/T2.ts"]\n}\n```', '"creates": ["src/T2.ts"]\n}\n````');
   const text = PLAN_HEAD + planTask(1, 'Sketch:\n\n```ts\nconst a = 1;\n') + second;
   const r = check('plan.md', text);
   assert.ok(r.out.includes(unread('plan.md', text, '  "id": "T2",')), r.out.join('\n'));

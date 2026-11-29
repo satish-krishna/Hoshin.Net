@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Engine;
 using Xunit;
@@ -103,7 +104,7 @@ public sealed class BuildLogProgressTests
             ### T1: Multiply
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/mul.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/mul.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/mul.test.mjs"] }
             ```
 
             #### Change
@@ -115,7 +116,7 @@ public sealed class BuildLogProgressTests
             ### T2: Subtract
 
             ```jsonc
-            { "id": "T2", "repo": "app", "depends_on": ["T1"], "covers": ["R1.2"], "test": ["node", "--test", "test/sub.test.mjs"] }
+            { "id": "T2", "kind": "red-green", "updates": ["test/sub.test.mjs"], "repo": "app", "depends_on": ["T1"], "covers": ["R1.2"], "test": ["node", "--test", "test/sub.test.mjs"] }
             ```
 
             #### Change
@@ -236,7 +237,7 @@ public sealed class BuildLogProgressTests
             ### T1: First
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/t1.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/t1.test.mjs"] }
             ```
 
             #### Change
@@ -299,7 +300,7 @@ public sealed class BuildLogProgressTests
     public void WorkflowProgress_DescribeDisagreements_ReportsLoggedTaskWithFailedLedgerVerdict()
     {
         var doc = new WorkflowDocState("plan.md", true, true, false, "accepted", "accepted");
-        var plan = new WorkflowPlan("c1", "shop", "main", [new WorkflowTask("T1", "Task 1", "Do T1", ["node", "--test"], Repo: "app")], []);
+        var plan = new WorkflowPlan("c1", "shop", "main", [new WorkflowTask("T1", "Task 1", "Do T1", PlanTaskKind.RedGreen, [], [], [], ["node", "--test"], Repo: "app")], []);
         var emptyDocs = new DocumentsState(
             new DocumentState(true, true, "accepted", "accepted", false),
             new PinnedDocumentState(true, true, "accepted", "accepted", false, "holds"),

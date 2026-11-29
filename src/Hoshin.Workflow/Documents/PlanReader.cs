@@ -110,6 +110,9 @@ public sealed class PlanReader(IJsonSchemaValidator schemaValidator)
                 "",
                 [],
                 [],
+                null,
+                [],
+                [],
                 [],
                 [],
                 [],
@@ -166,7 +169,7 @@ public sealed class PlanReader(IJsonSchemaValidator schemaValidator)
         var errors = _schema.Validate(TaskSchemaName, f);
         foreach (var m in EmbeddedSchemaValidator.FormatMessages(errors, $"task {headingId} fields", plural: true))
         {
-            problems.Add(new Problem(file, block.Open + 1, m));
+            problems.Add(new Problem(file, block.Open + 1, ExplainTaskFieldProblem(m)));
         }
 
         var id = Jsonc.String(f, "id");
@@ -181,19 +184,37 @@ public sealed class PlanReader(IJsonSchemaValidator schemaValidator)
             problems.Add(new Problem(file, doc.KeyLine(block, "repo"), $"task {headingId} names repository {repo}, not in system {system}"));
         }
 
-        return task with
+        var read = task with
         {
             Repo = repo ?? "",
             DependsOn = Jsonc.Strings(f, "depends_on"),
             Uses = Jsonc.Strings(f, "uses"),
-            Files = Jsonc.Strings(f, "files"),
+            Kind = PlanTaskKinds.TryParse(Jsonc.String(f, "kind"), out var kind) ? kind : null,
+            Creates = Jsonc.Strings(f, "creates"),
+            Updates = Jsonc.Strings(f, "updates"),
+            Deletes = Jsonc.Strings(f, "deletes"),
             Covers = Jsonc.Strings(f, "covers"),
             Supports = Jsonc.Strings(f, "supports"),
             Test = Jsonc.Argv(f, "test"),
             Compile = Jsonc.Argv(f, "compile"),
             Timeout = ReadOptionalPositiveInt(f, "timeout"),
         };
+
+        foreach (var m in PlanTaskRules.Problems(read))
+        {
+            problems.Add(new Problem(file, block.Open + 1, m));
+        }
+
+        return read;
     }
+
+    /// <summary>Makes the schema's wording for the task fields that changed in D14 say what to write instead.</summary>
+    private static string ExplainTaskFieldProblem(string message) =>
+        message.EndsWith(" unknown field files", StringComparison.Ordinal)
+            ? $"{message}: say which paths the task creates, updates and deletes"
+            : message.EndsWith(" lack kind", StringComparison.Ordinal) || message.Contains(" field kind ", StringComparison.Ordinal)
+                ? $"{message} (one of {string.Join(", ", PlanTaskKinds.WireNames)})"
+                : message;
 
     private static int? ReadOptionalPositiveInt(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var prop) &&

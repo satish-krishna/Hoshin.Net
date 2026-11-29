@@ -38,7 +38,7 @@ public sealed class MarkerTestPatternsTests
                 ### T1: Ruby spec
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["rspec", "spec/a.rb"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["rspec", "spec/a.rb"] }
                 ```
 
                 #### Change

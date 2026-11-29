@@ -64,7 +64,7 @@ public sealed class EnvironmentAndPublishTests
                     ### T1: Needs custom env
 
                     ```jsonc
-                    { "id": "T1", "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
+                    { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
                     ```
 
                     #### Change
@@ -120,7 +120,7 @@ public sealed class EnvironmentAndPublishTests
                 ### T1: Dummy
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Tests

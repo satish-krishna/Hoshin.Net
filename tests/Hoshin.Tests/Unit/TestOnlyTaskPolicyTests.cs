@@ -1,10 +1,11 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Xunit;
 
 namespace Hoshin.Tests.Unit;
 
 /// <summary>
-/// D5's second kind (real run 1, F6): a task whose plan names only test files and gives a test command changes only
+/// D5's second kind (real run 1, F6): a task the plan declares `test-only` changes only
 /// tests. It is accepted on Green alone, committed as one <c>test</c> commit, and its Red is recorded as not observed,
 /// as the original's build log does.
 /// </summary>
@@ -17,7 +18,7 @@ public sealed class TestOnlyTaskPolicyTests
         test('x', () => { assert.equal(x, 1); });
         """;
 
-    private static string InitRepo(TempDir tmp, string files)
+    private static string InitRepo(TempDir tmp, string updates, string kind = "test-only")
     {
         var repoDir = Path.Combine(tmp.Path, "repo");
         TestGitFixture.InitRepo(repoDir, new Dictionary<string, string>
@@ -39,7 +40,7 @@ public sealed class TestOnlyTaskPolicyTests
                 ### T1: Fix the test's synchronization
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "files": {{files}}, "test": ["node", "--test", "test/t1.test.mjs"] }
+                { "id": "T1", "repo": "repo", "kind": "{{kind}}", "updates": {{updates}}, "test": ["node", "--test", "test/t1.test.mjs"] }
                 ```
 
                 #### Change
@@ -63,7 +64,7 @@ public sealed class TestOnlyTaskPolicyTests
     }
 
     [Fact]
-    public void ATaskThatNamesOnlyTests_IsAcceptedOnGreen_AsOneTestCommit()
+    public void ATestOnlyTask_IsAcceptedOnGreen_AsOneTestCommit()
     {
         using var tmp = new TempDir("hoshin-f6-pass-");
         var repoDir = InitRepo(tmp, """["test/t1.test.mjs"]""");
@@ -73,14 +74,14 @@ public sealed class TestOnlyTaskPolicyTests
         var verdict = TestServices.WorkflowRunner.EvaluateAndCommitTask(repo, TestServices.ReadState(repo)!, "T1", 1);
 
         Assert.True(verdict.Passed, string.Join("; ", verdict.Reasons));
-        Assert.Equal(RedGreenPolicy.TestOnlyRedSummary, verdict.Red);
+        Assert.Equal(TestOnlyPolicy.RedSummary, verdict.Red);
         Assert.Null(verdict.TestCommit);
         var subjects = TestGitFixture.Git(repoDir, "log", "--format=%s", $"{startHead}..HEAD").Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("test(app): Fix the test's synchronization", Assert.Single(subjects));
     }
 
     [Fact]
-    public void ATaskThatNamesOnlyTests_IsRefused_WhenAProductionFileChanged()
+    public void ATestOnlyTask_IsRefused_WhenAProductionFileChanged()
     {
         using var tmp = new TempDir("hoshin-f6-prod-");
         var repoDir = InitRepo(tmp, """["test/t1.test.mjs"]""");
@@ -95,7 +96,7 @@ public sealed class TestOnlyTaskPolicyTests
     }
 
     [Fact]
-    public void ATaskThatNamesOnlyTests_IsRefused_WhenItsTestFails()
+    public void ATestOnlyTask_IsRefused_WhenItsTestFails()
     {
         using var tmp = new TempDir("hoshin-f6-red-");
         var repoDir = InitRepo(tmp, """["test/t1.test.mjs"]""");
@@ -109,10 +110,10 @@ public sealed class TestOnlyTaskPolicyTests
     }
 
     [Fact]
-    public void ATaskThatAlsoNamesAProductionFile_StillNeedsAProductionChange()
+    public void ARedGreenTask_StillNeedsAProductionChange()
     {
         using var tmp = new TempDir("hoshin-f6-mixed-");
-        var repoDir = InitRepo(tmp, """["test/t1.test.mjs", "src/app.mjs"]""");
+        var repoDir = InitRepo(tmp, """["test/t1.test.mjs", "src/app.mjs"]""", kind: "red-green");
         var (repo, _, _) = Issue(repoDir);
 
         TestGitFixture.Write(Path.Combine(repoDir, "test", "t1.test.mjs"), PassingTest + "\n");
@@ -137,9 +138,9 @@ public sealed class TestOnlyTaskPolicyTests
     [Fact]
     public void TheBuildLog_RecordsRedAsNotObserved_ForATestOnlyTask()
     {
-        var task = new WorkflowTask("T1", "Fix", "", ["node", "--test", "test/t1.test.mjs"], Files: ["test/t1.test.mjs"]);
+        var task = new WorkflowTask("T1", "Fix", "", PlanTaskKind.TestOnly, [], ["test/t1.test.mjs"], [], ["node", "--test", "test/t1.test.mjs"]);
 
-        Assert.Equal(RedGreenPolicy.TestOnlyRedSummary, BuildLogWriter.RedValueFor(task, RedGreenPolicy.TestOnlyRedSummary));
-        Assert.Equal("observed", BuildLogWriter.RedValueFor(task, "observed: failed as expected at abc1234"));
+        Assert.Equal(TestOnlyPolicy.RedSummary, BuildLogWriter.RedValueFor(task));
+        Assert.Equal("observed", BuildLogWriter.RedValueFor(task with { Kind = PlanTaskKind.RedGreen }));
     }
 }

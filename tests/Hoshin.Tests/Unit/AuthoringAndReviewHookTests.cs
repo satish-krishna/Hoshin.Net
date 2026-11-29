@@ -379,7 +379,7 @@ public sealed class AuthoringAndReviewHookTests
             ```jsonc
             {
               "id": "T1",
-              "repo": "repo",
+              "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
               "test": ["node", "--test", "test/t1.test.mjs"]
             }
             ```
@@ -409,7 +409,7 @@ public sealed class AuthoringAndReviewHookTests
             ```jsonc
             {
               "id": "T1",
-              "repo": "repo",
+              "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
               "covers": ["R1.1"],
               "test": ["node", "--test", "test/t1.test.mjs"]
             }
@@ -468,7 +468,7 @@ public sealed class AuthoringAndReviewHookTests
                 ### T1: Task one
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Tests
@@ -638,28 +638,28 @@ public sealed class AuthoringAndReviewHookTests
 
             ### T1: Step 1
             ```jsonc
-            { "id": "T1", "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
+            { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
             ```
             #### Tests
             Test 1.
 
             ### T2: Step 2
             ```jsonc
-            { "id": "T2", "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T2", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 2.
 
             ### T3: Step 3
             ```jsonc
-            { "id": "T3", "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T3", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 3.
 
             ### T4: Step 4
             ```jsonc
-            { "id": "T4", "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T4", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 4.
@@ -679,7 +679,7 @@ public sealed class AuthoringAndReviewHookTests
             ### T1: Fallback empty name
 
             ```jsonc
-            { "id": "T1", "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
+            { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
             ```
 
             #### Change

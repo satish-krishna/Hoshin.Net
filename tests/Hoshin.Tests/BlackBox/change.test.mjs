@@ -46,6 +46,8 @@ function plan2(tasks, decisions = [], frontMatterExtra = {}) {
         ...(t.uses ? { uses: t.uses } : {}),
         ...(t.covers ? { covers: t.covers } : {}),
         ...(t.supports ? { supports: t.supports } : {}),
+        kind: 'no-test',
+        creates: [`src/${t.id}.ts`],
       };
       return `### ${t.id}: Task ${t.id}\n\n\`\`\`jsonc\n${JSON.stringify(obj, null, 2)}\n\`\`\`\n\n#### Change\n\nDo it.\n\n#### Tests\n\nTest it.\n`;
     })

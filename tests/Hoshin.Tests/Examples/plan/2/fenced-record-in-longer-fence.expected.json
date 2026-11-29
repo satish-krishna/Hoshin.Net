@@ -9,9 +9,12 @@
         "repo": "app",
         "depends_on": [],
         "uses": [],
-        "files": [
+        "kind": "no-test",
+        "creates": [],
+        "updates": [
           "src/a.ts"
         ],
+        "deletes": [],
         "covers": [
           "R1.1"
         ],
@@ -32,7 +35,7 @@
             "body": "It passes."
           }
         ],
-        "text": "### T1: First task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"repo\": \"app\",\n  \"depends_on\": [],\n  \"files\": [\"src/a.ts\"],\n  \"covers\": [\"R1.1\"] }\n```\n\n#### Change\n\nWrite it.\n\nQuote a record the way a document about this format does:\n\n````md\n### T9: Example\n\n```jsonc\n{ \"id\": \"<task id>\",\n  \"repo\": \"app\" }\n```\n````\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt passes.",
+        "text": "### T1: First task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"kind\": \"no-test\", \"repo\": \"app\",\n  \"depends_on\": [],\n  \"updates\": [\"src/a.ts\"],\n  \"covers\": [\"R1.1\"] }\n```\n\n#### Change\n\nWrite it.\n\nQuote a record the way a document about this format does:\n\n````md\n### T9: Example\n\n```jsonc\n{ \"id\": \"<task id>\",\n  \"repo\": \"app\" }\n```\n````\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt passes.",
         "line": 18
       },
       {
@@ -45,7 +48,12 @@
         "uses": [
           "How a problem is reported"
         ],
-        "files": [],
+        "kind": "no-test",
+        "creates": [],
+        "updates": [
+          "config/app.json"
+        ],
+        "deletes": [],
         "covers": [],
         "supports": [
           "R1.1"
@@ -66,7 +74,7 @@
             "body": "It passes."
           }
         ],
-        "text": "### T2: Second task\n\n```jsonc\n{ \"id\": \"T2\",\n  \"repo\": \"app\",\n  \"depends_on\": [\"T1\"],\n  \"uses\": [\"How a problem is reported\"],\n  \"supports\": [\"R1.1\"] }\n```\n\n#### Change\n\nUse it.\n\n#### Tests\n\nTest it too.\n\n#### Done when\n\nIt passes.",
+        "text": "### T2: Second task\n\n```jsonc\n{ \"id\": \"T2\",\n  \"kind\": \"no-test\", \"updates\": [\"config/app.json\"], \"repo\": \"app\",\n  \"depends_on\": [\"T1\"],\n  \"uses\": [\"How a problem is reported\"],\n  \"supports\": [\"R1.1\"] }\n```\n\n#### Change\n\nUse it.\n\n#### Tests\n\nTest it too.\n\n#### Done when\n\nIt passes.",
         "line": 51
       }
     ],

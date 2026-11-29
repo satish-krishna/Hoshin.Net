@@ -9,7 +9,12 @@
         "repo": "app",
         "depends_on": [],
         "uses": [],
-        "files": [],
+        "kind": "no-test",
+        "creates": [],
+        "updates": [
+          "config/app.json"
+        ],
+        "deletes": [],
         "covers": [],
         "supports": [],
         "test": null,
@@ -24,7 +29,7 @@
             "body": "It passes."
           }
         ],
-        "text": "### T1: Quiet task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"repo\": \"app\" }\n```\n\n#### Change\n\nWrite it.\n\n#### Done when\n\nIt passes.",
+        "text": "### T1: Quiet task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"kind\": \"no-test\", \"updates\": [\"config/app.json\"], \"repo\": \"app\" }\n```\n\n#### Change\n\nWrite it.\n\n#### Done when\n\nIt passes.",
         "line": 18
       }
     ],

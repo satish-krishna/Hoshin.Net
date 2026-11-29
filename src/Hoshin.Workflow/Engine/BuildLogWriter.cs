@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hoshin.Workflow.Common;
+using Hoshin.Workflow.Documents;
 
 namespace Hoshin.Workflow.Engine;
 
@@ -16,12 +17,13 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
 
     private readonly IFileSystem _fs = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
 
-    public static string RedValueFor(WorkflowTask task) =>
-        task.Test is { Length: > 0 } ? "observed" : "not observed: no testable behavior";
-
-    /// <summary>The build log's <c>red</c> for a passed verdict: a test-only task records why Red was not observed.</summary>
-    public static string RedValueFor(WorkflowTask task, string? verdictRed) =>
-        string.Equals(verdictRed, RedGreenPolicy.TestOnlyRedSummary, StringComparison.Ordinal) ? verdictRed! : RedValueFor(task);
+    /// <summary>The build log's <c>red</c> for a passed task, from its declared kind.</summary>
+    public static string RedValueFor(WorkflowTask task) => task.Kind switch
+    {
+        PlanTaskKind.RedGreen => "observed",
+        PlanTaskKind.TestOnly => TestOnlyPolicy.RedSummary,
+        _ => "not observed: no testable behavior",
+    };
 
     public string AppendEntry(
         string changeFolder,

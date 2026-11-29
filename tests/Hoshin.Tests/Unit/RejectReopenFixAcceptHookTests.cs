@@ -179,7 +179,7 @@ public sealed class RejectReopenFixAcceptHookTests
         ```jsonc
         {
           "id": "T1",
-          "repo": "app",
+          "kind": "red-green", "updates": ["src/app.mjs"], "repo": "app",
           "depends_on": [],
           "covers": ["R1.1"],
           "test": ["node", "-e", "process.exit(0)"]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
@@ -77,7 +78,7 @@ public sealed class UnifiedRedRuleTests
             ### T1: Check
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": [], "supports": [], "compile": {{compileArgv}}, "test": {{testArgv}} }
+            { "id": "T1", "repo": "app", "kind": "red-green", "updates": ["src/app.mjs"], "depends_on": [], "covers": [], "supports": [], "compile": {{compileArgv}}, "test": {{testArgv}} }
             ```
 
             #### Change
@@ -123,7 +124,7 @@ public sealed class UnifiedRedRuleTests
         var ledgerStore = new Hoshin.Workflow.Events.LedgerStore(fakeGit, fs);
         var repo = new WorkflowRepo(repoRoot, gitDir, changeDir, fakeGit, fakeGit, fs, ledgerStore);
 
-        var task = new WorkflowTask("T1", "task", "body", ["fake-test", "test/t1.test.mjs"]);
+        var task = new WorkflowTask("T1", "task", "body", PlanTaskKind.RedGreen, [], [], [], ["fake-test", "test/t1.test.mjs"]);
         var plan = new WorkflowPlan("c1", "demo", "main", [task], []);
         var missingDoc = new WorkflowDocState(Path.Combine(changeDir, "intent.md"), false, false, false, null, null);
         var state = new WorkflowState(repoRoot, changeDir, plan, fakeGit.HeadSha, Hoshin.Workflow.Events.LedgerStore.Empty(), null, missingDoc, missingDoc, missingDoc);
@@ -151,7 +152,7 @@ public sealed class UnifiedRedRuleTests
             ### T1: Check
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": [], "supports": [], "test": {{testArgv}} }
+            { "id": "T1", "repo": "app", "kind": "red-green", "updates": ["src/app.mjs"], "depends_on": [], "covers": [], "supports": [], "test": {{testArgv}} }
             ```
 
             #### Change

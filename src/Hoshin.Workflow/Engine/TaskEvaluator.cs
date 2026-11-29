@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Events;
 using Hoshin.Workflow.Git;
 
@@ -24,7 +25,7 @@ public sealed class TaskEvaluator(
     private readonly IWorkflowEventBridge _events = eventBridge ?? throw new ArgumentNullException(nameof(eventBridge));
     private readonly ITaskRepoResolver _taskRepos = taskRepoResolver ?? throw new ArgumentNullException(nameof(taskRepoResolver));
     private readonly TimeProvider _time = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-    private readonly IReadOnlyList<ITaskVerdictPolicy> _verdictPolicies = [new NoTestPolicy(), new RedGreenPolicy()];
+    private readonly IReadOnlyList<ITaskVerdictPolicy> _verdictPolicies = [new NoTestPolicy(), new TestOnlyPolicy(), new RedGreenPolicy()];
 
     public void Issue(WorkflowRepo repo, WorkflowState state, Step step, string? sessionId = null)
     {
@@ -107,7 +108,7 @@ public sealed class TaskEvaluator(
         var startHead = _gitQuery.CommitOf(targetRepo.Root, "HEAD") ?? "";
         ClearActiveSubagent(repo);
         var now = _time.GetUtcNow();
-        var defaultRed = task.Test is { Length: > 0 } ? "not observed: no test commit" : NoTestPolicy.SkippedRedSummary;
+        var defaultRed = task.Kind.HasTest() ? "not observed: no test commit" : NoTestPolicy.SkippedRedSummary;
 
         if (ValidatePreConditions(targetRepo, liveLedger, task.Id, defaultRed, attempt, startHead, now, out var changed) is { } earlyFail)
         {
@@ -161,7 +162,7 @@ public sealed class TaskEvaluator(
         var commits = string.IsNullOrEmpty(verdict.TestCommit)
             ? new[] { verdict.Head }
             : [verdict.TestCommit, verdict.Head];
-        var logPath = _buildLog.AppendEntry(masterRepo.ChangeFolder, targetRepo.RepoKey, task.Id, commits, BuildLogWriter.RedValueFor(task, verdict.Red));
+        var logPath = _buildLog.AppendEntry(masterRepo.ChangeFolder, targetRepo.RepoKey, task.Id, commits, BuildLogWriter.RedValueFor(task));
         var logRel = Path.GetRelativePath(masterRepo.Root, logPath).Replace('\\', '/');
         var logCommit = _gitCommitter.CommitPaths(
             masterRepo.Root,
@@ -207,7 +208,7 @@ public sealed class TaskEvaluator(
         var targetRepo = task is not null
             ? _taskRepos.Resolve(repo, task)
             : (!string.IsNullOrWhiteSpace(targetRepoName) ? _taskRepos.ResolveByName(repo, targetRepoName) : repo);
-        var hasTest = task?.Test is { Length: > 0 };
+        var hasTest = task?.Kind.HasTest() == true;
         var taskTestFiles = hasTest
             ? WorkflowRepo.ExtractTestFilesFromArgv(task!.Test!, targetRepo.Root, state.Plan.EffectiveTestPatterns).ToArray()
             : null;

@@ -72,7 +72,7 @@ public sealed class DualHarnessHookIntegrationTests
                     ```jsonc
                     {
                       "id": "T1",
-                      "repo": "repo",
+                      "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
                       "test": ["node", "--test", "test/t1.test.mjs"]
                     }
                     ```
@@ -90,7 +90,7 @@ public sealed class DualHarnessHookIntegrationTests
                     ```jsonc
                     {
                       "id": "T2",
-                      "repo": "repo",
+                      "kind": "red-green", "updates": ["test/t2.test.mjs"], "repo": "repo",
                       "depends_on": ["T1"],
                       "test": ["node", "--test", "test/t2.test.mjs"]
                     }

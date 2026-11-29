@@ -38,7 +38,10 @@ public sealed record ParsedTask(
     string Repo,
     List<string> DependsOn,
     List<string> Uses,
-    List<string> Files,
+    PlanTaskKind? Kind,
+    List<string> Creates,
+    List<string> Updates,
+    List<string> Deletes,
     List<string> Covers,
     List<string> Supports,
     string[]? Test,
@@ -200,7 +203,18 @@ public sealed record PlanReadResult(int Layout, JsonElement FrontMatter, ParsedP
             w.WriteString("repo", t.Repo);
             WriteStringArray(w, "depends_on", t.DependsOn);
             WriteStringArray(w, "uses", t.Uses);
-            WriteStringArray(w, "files", t.Files);
+            if (t.Kind is { } kind)
+            {
+                w.WriteString("kind", kind.ToWire());
+            }
+            else
+            {
+                w.WriteNull("kind");
+            }
+
+            WriteStringArray(w, "creates", t.Creates);
+            WriteStringArray(w, "updates", t.Updates);
+            WriteStringArray(w, "deletes", t.Deletes);
             WriteStringArray(w, "covers", t.Covers);
             WriteStringArray(w, "supports", t.Supports);
             WriteNullableStringArray(w, "test", t.Test);
