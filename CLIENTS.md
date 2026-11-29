@@ -95,7 +95,7 @@ Adding is not breaking. A client ignores a field, a value of `type` in a stream,
 ## `change remove`
 
 - Options: `--json`, `--change`, `--abandon`, `--master`, `--workspace`
-- Fields: `kept`
+- Fields: `kept`, `recovery`, `repo`, `path`, `branch`, `tip`, `discarded`
 
 ## `commit`
 

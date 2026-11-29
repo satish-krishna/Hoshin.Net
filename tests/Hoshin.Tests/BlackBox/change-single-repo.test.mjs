@@ -45,14 +45,17 @@ test('rename moves the one branch', () => {
   assert.notEqual(git(s.repo, 'branch', '--list', 'feature/wave'), '');
 });
 
-test('remove --abandon refuses after a code commit on the branch, naming it', () => {
+test('remove --abandon discards a code commit on the branch and prints the tip that brings it back', () => {
   const s = singleRepo();
   const copy = start(s).json.details.copy;
   commit(copy, { 'apps/api/new.txt': 'x' }, 'feat(PROJ-1): api work');
+  const tip = git(copy, 'rev-parse', 'HEAD');
   const r = act(s, 'remove', '--abandon');
-  assert.equal(r.json.problems.length, 1, JSON.stringify(r.json));
-  assert.match(r.json.problems[0], /feat\(PROJ-1\): api work/);
-  assert.ok(existsSync(copy));
+  assert.deepEqual(r.json.problems, [], JSON.stringify(r.json));
+  assert.deepEqual(r.json.recovery, [{ repo: 'master', path: s.repo, branch: `change/${NAME}`, tip }]);
+  assert.equal(existsSync(copy), false);
+  git(s.repo, 'branch', `change/${NAME}`, tip);
+  assert.equal(git(s.repo, 'log', '-1', '--format=%s', `change/${NAME}`), 'feat(PROJ-1): api work');
 });
 
 test('remove --abandon drops an untouched change: the copy and the branch', () => {

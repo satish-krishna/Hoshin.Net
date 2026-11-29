@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Driver;
 using Hoshin.Workflow.Engine;
@@ -24,6 +25,7 @@ public sealed class HookOrchestrator
         IDocumentCommitter documentCommitter,
         TaskRestarter taskRestarter,
         TaskOverrider taskOverrider,
+        ChangeAbandoner changeAbandoner,
         IFileSystem fileSystem,
         WorkflowStateReader stateReader,
         IWorkflowEventBridge eventBridge,
@@ -45,7 +47,7 @@ public sealed class HookOrchestrator
 
         var advancer = new StepAdvancer(taskEvaluator, checkRunner, publisher, fileSystem, stateReader, eventBridge);
         var submitter = new WorkSubmitter(documentCommitter, advancer);
-        var decisions = new DecisionApplier(approvals, documentCommitter, taskRestarter, taskOverrider);
+        var decisions = new DecisionApplier(approvals, documentCommitter, taskRestarter, taskOverrider, changeAbandoner);
         _start = new StartHandler(adapter, runResolver, decisions, changeStarter, advancer, fileSystem, timeProvider);
         _result = new ResultHandler(adapter, runResolver, taskEvaluator, submitter, fileSystem, timeProvider);
         _stop = new StopHandler(adapter, runResolver, submitter, advancer, fileSystem, timeProvider);

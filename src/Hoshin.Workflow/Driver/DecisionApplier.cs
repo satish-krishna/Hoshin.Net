@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Engine;
 
 namespace Hoshin.Workflow.Driver;
@@ -10,15 +11,16 @@ public sealed record DecisionOutcome(DecisionKind Kind, bool Applied, string Sum
 
 /// <summary>
 /// Applies a person's decision to the change: accept a document or the fix documents, approve, decline, reject the
-/// intent, reopen an accepted document, retry a task that used up its attempts, or override a task that failed an attempt. It checks the change accepts the decision now (through
+/// intent, reopen an accepted document, retry a task that used up its attempts, override a task that failed an attempt, or abandon the change. It checks the change accepts the decision now (through
 /// <see cref="WorkflowEngine.Gate"/>) and never decides who may make it: that is the host's job.
 /// </summary>
-public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents, TaskRestarter restarter, TaskOverrider overrider)
+public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents, TaskRestarter restarter, TaskOverrider overrider, ChangeAbandoner abandoner)
 {
     private readonly IApprovalRecorder _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
     private readonly IDocumentCommitter _documents = documents ?? throw new ArgumentNullException(nameof(documents));
     private readonly TaskRestarter _restarter = restarter ?? throw new ArgumentNullException(nameof(restarter));
     private readonly TaskOverrider _overrider = overrider ?? throw new ArgumentNullException(nameof(overrider));
+    private readonly ChangeAbandoner _abandoner = abandoner ?? throw new ArgumentNullException(nameof(abandoner));
 
     /// <summary>The skill name whose gate decides whether <paramref name="kind"/> is allowed now.</summary>
     public static string GateSkill(DecisionKind kind) => kind switch
@@ -29,6 +31,7 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         DecisionKind.Reopen => "reopen",
         DecisionKind.Retry => "retry",
         DecisionKind.Override => "override",
+        DecisionKind.Abandon => "abandon",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown decision."),
     };
 
@@ -181,6 +184,29 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
             outcome.Commits);
     }
 
+    /// <summary>
+    /// Discards <paramref name="repo"/>'s change (D15) and says how to recover: the command that brings each deleted branch
+    /// back, and the uncommitted files nothing brings back. <paramref name="sessionCwd"/> is where the asking session runs.
+    /// </summary>
+    public DecisionOutcome Abandon(WorkflowRepo repo, string? sessionCwd)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+        var outcome = _abandoner.Abandon(repo, sessionCwd);
+        if (outcome.Problems.Count > 0)
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Abandon, $"`{repo.ChangeKey}` is not abandoned: {string.Join("; ", outcome.Problems)}.");
+        }
+
+        var recovery = outcome.Recovery.Select(t => $" {t.Repo}: `git branch {t.Branch} {t.Tip}` in {t.Path} brings its branch back.");
+        var discarded = outcome.Discarded.Count == 0 ? "" : $" Discarded uncommitted files, which nothing brings back: {string.Join(", ", outcome.Discarded)}.";
+        var kept = outcome.Kept.Count == 0 ? "" : $" Kept: {string.Join("; ", outcome.Kept)}.";
+        return new DecisionOutcome(
+            DecisionKind.Abandon,
+            true,
+            $"`{repo.ChangeKey}` is abandoned. Removed: {string.Join(", ", outcome.Removed)}.{string.Concat(recovery)}{discarded}{kept}",
+            [.. outcome.Recovery.Select(t => t.Tip)]);
+    }
+
     /// <summary>The document a reopen applies to: the one named when it is accepted, else the latest accepted one.</summary>
     public static WorkflowDocument? ReopenTarget(WorkflowState state, WorkflowDocument? document)
     {
@@ -206,7 +232,7 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
     {
         DecisionKind.Accept => next is AwaitAccept or AwaitAcceptFix,
         DecisionKind.Approve or DecisionKind.Decline => next is NeedsApproval,
-        DecisionKind.Reject or DecisionKind.Reopen => true,
+        DecisionKind.Reject or DecisionKind.Reopen or DecisionKind.Abandon => true,
         DecisionKind.Retry => next is Stopped,
         DecisionKind.Override => next.Kind is StepKind.Stopped or StepKind.Retry,
         _ => false,
