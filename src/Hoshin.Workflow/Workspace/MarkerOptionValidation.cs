@@ -2,14 +2,15 @@ using System.Text.Json;
 
 namespace Hoshin.Workflow.Workspace;
 
-/// <summary>Validates optional <c>.hoshin.json</c> sections (<c>env</c>, <c>build</c>, and <c>testPatterns</c>).</summary>
+/// <summary>Validates optional <c>.hoshin.json</c> sections (<c>env</c>, <c>build</c>, <c>testPatterns</c>, and <c>docPatterns</c>).</summary>
 internal static class MarkerOptionValidation
 {
     public static void Validate(JsonElement raw, List<string> problems)
     {
         ValidateEnvConfig(raw, problems);
         ValidateBuildConfig(raw, problems);
-        ValidateTestPatterns(raw, problems);
+        ValidatePatterns(raw, "testPatterns", problems);
+        ValidatePatterns(raw, "docPatterns", problems);
     }
 
     private static void ValidateEnvConfig(JsonElement raw, List<string> problems)
@@ -69,9 +70,9 @@ internal static class MarkerOptionValidation
         }
     }
 
-    private static void ValidateTestPatterns(JsonElement raw, List<string> problems)
+    private static void ValidatePatterns(JsonElement raw, string name, List<string> problems)
     {
-        if (!raw.TryGetProperty("testPatterns", out var prop))
+        if (!raw.TryGetProperty(name, out var prop))
         {
             return;
         }
@@ -79,7 +80,7 @@ internal static class MarkerOptionValidation
         if (prop.ValueKind != JsonValueKind.Array ||
             prop.EnumerateArray().Any(item => item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString())))
         {
-            problems.Add("testPatterns must be an array of non-empty strings");
+            problems.Add($"{name} must be an array of non-empty strings");
         }
     }
 }

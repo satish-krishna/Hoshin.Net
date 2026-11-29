@@ -56,6 +56,38 @@ public sealed class HoshinDriverTests
         Assert.Contains("R9.9", transcript, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// D14 / REAL-RUN-1: plans that died in the build are refused back to their author at the drafting Stop instead. F8
+    /// named paths from the app's folder rather than the repository's root; F6 declared no test for a task that changed
+    /// one. Neither costs an attempt.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        """ "repo": "app", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["lib/greet.mjs"], "test": ["node", "--test", "tests/shout.test.mjs"], """,
+        "task T1 updates `lib/greet.mjs`, which is not on the base branch main",
+        "task T1 test command names `tests/shout.test.mjs`, which is not on the base branch main and is not a path the task creates")]
+    [InlineData(
+        """ "repo": "app", "kind": "no-test", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], """,
+        "task T1 is no-test, but `test/shout.test.mjs` is a test path",
+        "")]
+    [InlineData(
+        """ "repo": "app", "kind": "red-green", "creates": ["test/shout.test.mjs", "src/greet.mjs"], "test": ["node", "--test", "test/shout.test.mjs"], """,
+        "task T1 creates `src/greet.mjs`, which is already on the base branch main",
+        "")]
+    public async Task Submit_RefusesAPlanWhosePathsDoNotHoldOnTheBase_BeforeAnyAttempt(string fields, string problem, string alsoProblem)
+    {
+        using var project = DriverProject.Create();
+        var agent = new ScriptedAgent { FirstPlanTaskFields = fields };
+
+        var (finished, transcript) = await project.RunToEnd(agent, d => d.Allowed.Contains(DecisionKind.Accept) ? new Accept() : new Approve(""));
+
+        Assert.True(finished.Success, $"{finished.Outcome}\n{transcript}");
+        Assert.Equal(2, agent.Done.Count(r => r == Role.Plan));
+        Assert.Equal(1, agent.Done.Count(r => r == Role.Implement));
+        Assert.Contains(problem, transcript, StringComparison.Ordinal);
+        Assert.Contains(alsoProblem, transcript, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Submit_RetriesTheTask_WhenRedIsNotObserved()
     {

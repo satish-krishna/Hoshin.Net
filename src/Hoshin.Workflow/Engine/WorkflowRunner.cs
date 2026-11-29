@@ -47,7 +47,7 @@ public sealed class WorkflowRunner(
             new CheckRunner(git, commandRunner, eventBridge, taskRepoResolver, timeProvider),
             new ApprovalRecorder(timeProvider),
             new Publisher(git, git, git, pullRequests, eventBridge, timeProvider),
-            new DocumentCommitter(git, git, intentReader, specReader, planReader, reviewReader, frontMatterEdit, crossChecker, eventBridge, fileSystem, timeProvider))
+            new DocumentCommitter(git, git, intentReader, specReader, planReader, reviewReader, frontMatterEdit, crossChecker, new PlanBaseCheck(taskRepoResolver, git, git, git, fileSystem), eventBridge, fileSystem, timeProvider))
     {
     }
 

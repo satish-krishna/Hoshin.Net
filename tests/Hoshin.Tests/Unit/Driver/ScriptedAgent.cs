@@ -15,6 +15,9 @@ internal sealed partial class ScriptedAgent
     /// <summary>When set, the first plan written is invalid, to exercise the driver's feedback loop.</summary>
     public bool WriteBrokenPlanFirst { get; init; }
 
+    /// <summary>When set, the first plan's T1 has these fields (after <c>id</c>), to exercise the plan check.</summary>
+    public string? FirstPlanTaskFields { get; init; }
+
     /// <summary>When set, the first implement attempt changes code without a test, so Red is not observed.</summary>
     public bool SkipTestOnFirstAttempt { get; init; }
 
@@ -152,8 +155,18 @@ internal sealed partial class ScriptedAgent
 
     private string PlanText(string frontMatter)
     {
-        var covers = WriteBrokenPlanFirst && !_brokePlan ? "R9.9" : "R1.1";
+        var first = !_brokePlan;
+        var covers = WriteBrokenPlanFirst && first ? "R9.9" : "R1.1";
         _brokePlan = true;
+        var fields = FirstPlanTaskFields is { } broken && first
+            ? broken
+            : """
+              "repo": "app",
+              "kind": "red-green",
+              "creates": ["test/shout.test.mjs"],
+              "updates": ["src/greet.mjs"],
+              "test": ["node", "--test", "test/shout.test.mjs"],
+              """;
         return $$"""
             ```jsonc
             {{frontMatter}}
@@ -168,13 +181,9 @@ internal sealed partial class ScriptedAgent
             ```jsonc
             {
               "id": "T1",
-              "repo": "app",
-              "kind": "red-green",
-              "creates": ["test/shout.test.mjs"],
-              "updates": ["src/greet.mjs"],
+              {{fields}}
               "depends_on": [],
-              "covers": ["{{covers}}"],
-              "test": ["node", "--test", "test/shout.test.mjs"]
+              "covers": ["{{covers}}"]
             }
             ```
 

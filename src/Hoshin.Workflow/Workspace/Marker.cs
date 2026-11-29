@@ -37,7 +37,7 @@ public sealed class MarkerReader(IFileSystem fileSystem)
     private static readonly Regex DrivePrefix = new(@"^[A-Za-z]:", RegexOptions.Compiled);
     public static readonly Regex CommitScopeRegex = new(@"^[a-z0-9]+(?:-[a-z0-9]+)*\z", RegexOptions.Compiled);
 
-    private static readonly HashSet<string> MarkerFields = ["version", "layout", "systems", "hooks", "gateRetries", "env", "build", "testPatterns"];
+    private static readonly HashSet<string> MarkerFields = ["version", "layout", "systems", "hooks", "gateRetries", "env", "build", "testPatterns", "docPatterns"];
     private static readonly HashSet<string> SystemFields = ["repos", "apps", "commitScope", "naming"];
 
     public string? MarkerFileIn(string folder, IReadOnlyList<string>? names = null)

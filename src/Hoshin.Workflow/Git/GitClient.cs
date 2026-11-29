@@ -418,6 +418,9 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     public bool ExistsAt(string dir, string rev, string path) =>
         Run(dir, ["--literal-pathspecs", "cat-file", "-e", $"{rev}:{path}"]).Ok;
 
+    public bool IsIgnored(string dir, string path) =>
+        Run(dir, ["check-ignore", "-q", "--", path]).Ok;
+
     public GitCommitOutcome CommitPaths(string dir, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs)
     {
         GitCommitOutcome Fail(GitResult r) =>

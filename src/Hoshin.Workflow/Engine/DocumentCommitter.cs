@@ -15,6 +15,7 @@ public sealed class DocumentCommitter(
     ReviewReader reviewReader,
     FrontMatterEdit frontMatterEdit,
     CrossChecker crossChecker,
+    PlanBaseCheck planBaseCheck,
     IWorkflowEventBridge eventBridge,
     IFileSystem fileSystem,
     TimeProvider timeProvider) : IDocumentCommitter
@@ -27,6 +28,7 @@ public sealed class DocumentCommitter(
     private readonly ReviewReader _reviewReader = reviewReader ?? throw new ArgumentNullException(nameof(reviewReader));
     private readonly FrontMatterEdit _frontMatterEdit = frontMatterEdit ?? throw new ArgumentNullException(nameof(frontMatterEdit));
     private readonly CrossChecker _crossChecker = crossChecker ?? throw new ArgumentNullException(nameof(crossChecker));
+    private readonly PlanBaseCheck _planBase = planBaseCheck ?? throw new ArgumentNullException(nameof(planBaseCheck));
     private readonly IWorkflowEventBridge _events = eventBridge ?? throw new ArgumentNullException(nameof(eventBridge));
     private readonly IFileSystem _fs = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
     private readonly TimeProvider _time = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -42,7 +44,7 @@ public sealed class DocumentCommitter(
         {
             WorkflowDocument.Intent => _intentReader.Check(rawText, relative, state.Plan.Scope),
             WorkflowDocument.Spec => CheckSpecDocument(rawText, relative),
-            WorkflowDocument.Plan => CheckPlanDocument(rawText, relative, state.Spec.Exists ? state.Spec.Path : null),
+            WorkflowDocument.Plan => CheckPlanDocument(repo, state, rawText, relative, state.Spec.Exists ? state.Spec.Path : null),
             _ => [new Problem(relative, 1, $"unknown document kind {document}")],
         };
 
@@ -137,7 +139,7 @@ public sealed class DocumentCommitter(
         var problems = new List<Problem>();
         problems.AddRange(_intentReader.Check(intentText, intentRel, state.Plan.Scope));
         problems.AddRange(CheckSpecDocument(specText, specRel));
-        problems.AddRange(CheckPlanDocument(planText, planRel, specPath));
+        problems.AddRange(CheckPlanDocument(repo, state, planText, planRel, specPath));
         problems.AddRange(CheckLightTrackBounds(planText, planRel));
 
         if (problems.Count > 0)
@@ -341,7 +343,7 @@ public sealed class DocumentCommitter(
         }
     }
 
-    private List<Problem> CheckPlanDocument(string text, string file, string? specPath = null)
+    private List<Problem> CheckPlanDocument(WorkflowRepo repo, WorkflowState state, string text, string file, string? specPath)
     {
         var doc = Doc.Split(text);
         if (FrontMatterCheck.Check(doc, file) is { } shape)
@@ -356,6 +358,11 @@ public sealed class DocumentCommitter(
             if (specPath is not null && _fs.FileExists(specPath))
             {
                 problems.AddRange(CheckCrossSpecPlan(specPath, file, planRead));
+            }
+
+            if (problems.Count == 0)
+            {
+                problems.AddRange(_planBase.Check(repo, state.Plan.Base, file, planRead));
             }
 
             return problems;

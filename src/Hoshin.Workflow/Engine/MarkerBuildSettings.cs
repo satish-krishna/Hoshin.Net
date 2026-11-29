@@ -4,9 +4,10 @@ using Hoshin.Workflow.Workspace;
 
 namespace Hoshin.Workflow.Engine;
 
-/// <summary>Optional build configuration read from <c>.hoshin.json</c> (<c>testPatterns</c>, <c>env.allow</c>, and <c>build</c>).</summary>
+/// <summary>Optional build configuration read from <c>.hoshin.json</c> (<c>testPatterns</c>, <c>docPatterns</c>, <c>env.allow</c>, and <c>build</c>).</summary>
 internal sealed record MarkerBuildSettings(
     string[]? TestPatterns,
+    string[]? DocPatterns,
     string[]? EnvAllow,
     int TestTimeoutSeconds,
     int CheckTimeoutSeconds,
@@ -17,6 +18,7 @@ internal sealed record MarkerBuildSettings(
     public const int DefaultCheckTimeoutSeconds = 600;
 
     public static MarkerBuildSettings Empty { get; } = new(
+        null,
         null,
         null,
         DefaultTestTimeoutSeconds,
@@ -35,6 +37,7 @@ internal sealed record MarkerBuildSettings(
         }
 
         var patterns = Jsonc.Strings(obj, "testPatterns");
+        var docPatterns = Jsonc.Strings(obj, "docPatterns");
         string[]? envAllow = null;
         if (obj.TryGetProperty("env", out var envProp) && envProp.ValueKind == JsonValueKind.Object)
         {
@@ -63,6 +66,7 @@ internal sealed record MarkerBuildSettings(
 
         return new MarkerBuildSettings(
             patterns.Count > 0 ? patterns.ToArray() : null,
+            docPatterns.Count > 0 ? docPatterns.ToArray() : null,
             envAllow,
             testTimeout,
             checkTimeout,

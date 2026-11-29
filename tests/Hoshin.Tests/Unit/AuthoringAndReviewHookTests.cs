@@ -379,7 +379,7 @@ public sealed class AuthoringAndReviewHookTests
             ```jsonc
             {
               "id": "T1",
-              "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
+              "kind": "red-green", "creates": ["test/t1.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo",
               "test": ["node", "--test", "test/t1.test.mjs"]
             }
             ```
@@ -409,7 +409,7 @@ public sealed class AuthoringAndReviewHookTests
             ```jsonc
             {
               "id": "T1",
-              "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
+              "kind": "red-green", "creates": ["test/t1.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo",
               "covers": ["R1.1"],
               "test": ["node", "--test", "test/t1.test.mjs"]
             }
@@ -425,7 +425,7 @@ public sealed class AuthoringAndReviewHookTests
             """);
 
         var planCommitted = AssertBlockedStop(harness, RunHook(repoDir, "hook stop", StopPayload(harness, repoDir, session + "-p")).Stdout);
-        Assert.Contains("plan draft is committed", planCommitted);
+        Assert.True(planCommitted.Contains("plan draft is committed", StringComparison.Ordinal), planCommitted);
         var planText = File.ReadAllText(Path.Combine(repoDir, ".hoshin", "plan.md"));
         Assert.StartsWith("```jsonc\n{", planText);
         Assert.Equal(specSha, FrontMatter.TryGetScalar(planText, "plan.md", "source_spec_commit"));
@@ -638,28 +638,28 @@ public sealed class AuthoringAndReviewHookTests
 
             ### T1: Step 1
             ```jsonc
-            { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
+            { "id": "T1", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
             ```
             #### Tests
             Test 1.
 
             ### T2: Step 2
             ```jsonc
-            { "id": "T2", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T2", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 2.
 
             ### T3: Step 3
             ```jsonc
-            { "id": "T3", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T3", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 3.
 
             ### T4: Step 4
             ```jsonc
-            { "id": "T4", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "--test"] }
+            { "id": "T4", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo", "test": ["node", "--test"] }
             ```
             #### Tests
             Test 4.
@@ -679,7 +679,7 @@ public sealed class AuthoringAndReviewHookTests
             ### T1: Fallback empty name
 
             ```jsonc
-            { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
+            { "id": "T1", "kind": "red-green", "creates": ["test/shout.test.mjs"], "updates": ["src/greet.mjs"], "repo": "repo", "covers": ["R1.1"], "test": ["node", "--test"] }
             ```
 
             #### Change
@@ -692,7 +692,7 @@ public sealed class AuthoringAndReviewHookTests
             """);
 
         var committed = AssertBlockedStop(harness, RunHook(repoDir, "hook stop", StopPayload(harness, repoDir, session)).Stdout);
-        Assert.Contains("light-track fix draft is committed", committed);
+        Assert.True(committed.Contains("light-track fix draft is committed", StringComparison.Ordinal), committed);
         Assert.StartsWith("```jsonc\n{", File.ReadAllText(Path.Combine(repoDir, ".hoshin", "intent.md")));
         Assert.StartsWith("```jsonc\n{", File.ReadAllText(Path.Combine(repoDir, ".hoshin", "spec.md")));
         Assert.StartsWith("```jsonc\n{", File.ReadAllText(Path.Combine(repoDir, ".hoshin", "plan.md")));

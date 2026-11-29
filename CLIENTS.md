@@ -161,7 +161,7 @@ Adding is not breaking. A client ignores a field, a value of `type` in a stream,
 
 ## Files a client reads itself
 
-- `.hoshin.json` in the master repository's root (optional `env.allow`, `testPatterns`, and `build` `{ testTimeoutSeconds, checkTimeoutSeconds, maxAttempts }`)
+- `.hoshin.json` in the master repository's root (optional `env.allow`, `testPatterns`, `docPatterns`, and `build` `{ testTimeoutSeconds, checkTimeoutSeconds, maxAttempts }`)
 - `.ai-sdlc.json` in the master repository's root (a legacy marker, still recognized)
 - `<workspace>/.hoshin/copies/<change>`
 - `intent/<system>/<change>/change.jsonc` (replaces `change.yml` in v2.0.0)
