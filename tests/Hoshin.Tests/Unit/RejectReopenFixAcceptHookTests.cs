@@ -326,6 +326,94 @@ public sealed class RejectReopenFixAcceptHookTests
         Assert.Equal(4, next.Agent.Attempt);
     }
 
+    /// <summary>D15: the engineer's override logs a stopped task's work as it is, with the reason as a departure.</summary>
+    [Fact]
+    public void OverrideHook_IsTheEngineers_AndLogsTheStoppedTasksWorkWithItsDeparture()
+    {
+        using var tmp = new TempDir("hoshin-override-");
+        var (master, changeFolder) = CreateWorkspace(tmp, track: "full", withSpec: true, withPlan: true, acceptAll: true);
+        var orch = TestServices.CreateOrchestrator();
+        var repo = TestServices.FindRepo(master, changeFolder)!;
+        SeedFailedAttempts(repo, master, 3);
+        TestGitFixture.Write(Path.Combine(master, "src", "app.mjs"), "export const app = 'Hello';\n");
+
+        var (modelOut, _) = orch.HandleStart(ModelStart(master, "s-override", "override", "T1 the verdict is wrong"), null);
+        Assert.Contains("Only the engineer", ExtractContext(modelOut));
+        Assert.Contains("override <task> <reason>", ExtractContext(modelOut));
+
+        var (buildOut, _) = orch.HandleStart(UserStart(master, "s-override", "build"), null);
+        Assert.Contains("`override T1 <reason>` logs its work as it is", ExtractContext(buildOut));
+
+        var (noReasonOut, _) = orch.HandleStart(UserStart(master, "s-override", "override", "T1"), null);
+        Assert.Contains("An override needs a reason", ExtractContext(noReasonOut));
+
+        var (overrideOut, _) = orch.HandleStart(UserStart(master, "s-override", "override", "T1 Green passes from the root, the verdict ran it elsewhere"), null);
+        var overridden = ExtractContext(overrideOut);
+        Assert.Contains("T1 is logged as overridden by the engineer", overridden);
+        Assert.Contains("build.finish checks and review still gate the change", overridden);
+
+        var log = File.ReadAllText(Path.Combine(changeFolder, "build", "app.md"));
+        Assert.Contains("\"departure\": \"overridden by the engineer: Green passes from the root, the verdict ran it elsewhere\"", log);
+        Assert.Contains("\"red\": \"not observed: overridden by the engineer\"", log);
+        var taskCommit = TestGitFixture.Git(master, "log", "-1", "--format=%B", "HEAD~1");
+        Assert.Contains("Plan-Task: T1", taskCommit);
+        Assert.Equal("", TestGitFixture.Git(master, "status", "--porcelain", "--", "src").Trim());
+        var state = TestServices.WorkflowStateReader.Read(repo)!;
+        Assert.Contains("T1", WorkflowProgress.CompletedTaskIds(state));
+        Assert.IsNotType<Stopped>(WorkflowEngine.Next(state));
+    }
+
+    /// <summary>D15: between attempts the engineer can override too; work the agent committed by hand counts, protected files and no work are refused.</summary>
+    [Fact]
+    public void OverrideHook_BetweenAttempts_LogsHandCommits_AndRefusesProtectedFilesAndNoWork()
+    {
+        using var tmp = new TempDir("hoshin-override-retry-");
+        var (master, changeFolder) = CreateWorkspace(tmp, track: "full", withSpec: true, withPlan: true, acceptAll: true);
+        var orch = TestServices.CreateOrchestrator();
+        var repo = TestServices.FindRepo(master, changeFolder)!;
+        SeedFailedAttempts(repo, master, 1);
+        Assert.IsType<Retry>(WorkflowEngine.Next(TestServices.WorkflowStateReader.Read(repo)!));
+
+        var (wrongOut, _) = orch.HandleStart(UserStart(master, "s-ovr", "override", "T2 because"), null);
+        Assert.Contains("Only a task that failed an attempt is overridden", ExtractContext(wrongOut));
+
+        var (emptyOut, _) = orch.HandleStart(UserStart(master, "s-ovr", "override", "T1 because"), null);
+        Assert.Contains("T1 has no work to log", ExtractContext(emptyOut));
+
+        repo.UpdateLedger(l => l with { ActiveSubagent = new ActiveSubagent("T1", 2, "agent-1", DateTimeOffset.UtcNow) });
+        var (busyOut, _) = orch.HandleStart(UserStart(master, "s-ovr", "override", "T1 because"), null);
+        Assert.Contains("a subagent is working on T1", ExtractContext(busyOut));
+        repo.UpdateLedger(l => l with { ActiveSubagent = null });
+
+        TestGitFixture.Write(Path.Combine(master, ".agents", "notes.md"), "written during the task\n");
+        var (protectedOut, _) = orch.HandleStart(UserStart(master, "s-ovr", "override", "T1 because"), null);
+        Assert.Contains(".agents/", ExtractContext(protectedOut));
+        Assert.Contains("is protected during a build", ExtractContext(protectedOut));
+        Directory.Delete(Path.Combine(master, ".agents"), recursive: true);
+
+        TestGitFixture.Write(Path.Combine(master, "src", "app.mjs"), "export const app = 'Hello';\n");
+        TestGitFixture.Git(master, "add", "--", "src/app.mjs");
+        TestGitFixture.Git(master, "commit", "-q", "-m", "feat: committed by the agent by hand");
+        var handSha = TestServices.Git.CommitOf(master, "HEAD")!;
+
+        var (overrideOut, _) = orch.HandleStart(UserStart(master, "s-ovr", "override", "T1 the agent committed it itself"), null);
+        Assert.Contains("T1 is logged as overridden by the engineer", ExtractContext(overrideOut));
+        var log = File.ReadAllText(Path.Combine(changeFolder, "build", "app.md"));
+        Assert.Contains(handSha, log);
+        Assert.Contains("T1", WorkflowProgress.CompletedTaskIds(TestServices.WorkflowStateReader.Read(repo)!));
+    }
+
+    private static void SeedFailedAttempts(WorkflowRepo repo, string master, int count)
+    {
+        var task = TestServices.WorkflowStateReader.Read(repo)!.Plan.Tasks[0];
+        var head = TestServices.Git.CommitOf(master, "HEAD")!;
+        TestServices.Default.TaskRepoResolver.Resolve(repo, task).UpdateLedger(l => l with
+        {
+            Issued = [.. Enumerable.Range(1, count).Select(i => new WorkflowIssued("T1", i, head, DateTimeOffset.UtcNow))],
+            Verdicts = [.. Enumerable.Range(1, count).Select(i => new WorkflowVerdict("T1", i, head, false, "not observed", [$"fail {i}"], DateTimeOffset.UtcNow))],
+        });
+    }
+
     [Fact]
     public void ReopenHook_ReopensAcceptedIntent_RefusesDownstreamWithStateReasons_AndCascadesRegeneration()
     {

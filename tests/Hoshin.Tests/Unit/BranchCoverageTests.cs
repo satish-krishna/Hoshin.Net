@@ -208,6 +208,10 @@ public sealed class BranchCoverageTests
         Assert.Contains("No accepted", WorkflowEngine.Gate(MakeState(intent: Doc("intent", head: "draft"), spec: Doc("spec", head: "draft"), planDoc: Doc("plan", head: "draft")), "reopen")!);
         Assert.Null(WorkflowEngine.Gate(MakeState(), "reopen"));
 
+        // Override is an appeal: it needs a verdict to appeal against (a task stopped, or between attempts).
+        Assert.Contains("`override` can only run on a task that failed an attempt", WorkflowEngine.Gate(MakeState(), "override")!);
+        Assert.Contains("`retry` can only run when a task has used up its attempts", WorkflowEngine.Gate(MakeState(), "retry")!);
+
         // Review readiness stop bypass when ledger has all verdicts and only unlogged tasks remain
         var ok = new SkillReadiness(false, null, []);
         var unloggedReady = new ReadinessMap(ok, ok, ok, new SkillReadiness(false, "These tasks have no build log entry yet: `app`: T1.", []), ok, ok);

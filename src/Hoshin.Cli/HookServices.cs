@@ -24,6 +24,7 @@ public sealed class HookServices
             Core.Publisher,
             Core.DocumentCommitter,
             Core.TaskRestarter,
+            Core.TaskOverrider,
             Core.FileSystem,
             Core.WorkflowStateReader,
             Core.WorkflowEventBridge,

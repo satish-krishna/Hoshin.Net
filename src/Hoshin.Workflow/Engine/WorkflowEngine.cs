@@ -354,7 +354,7 @@ public static class WorkflowEngine
         Implement or Retry or RunChecks or Publish => "building the accepted plan (`build`)",
         Handoff h => h.Message,
         Done d => $"nothing: the change is finished ({d.Outcome})",
-        Stopped s => $"the engineer's decision: {s.Outcome}. `retry {s.Task}` gives it a fresh budget, and `reopen plan` corrects the plan",
+        Stopped s => $"the engineer's decision: {s.Outcome}. `retry {s.Task}` gives it a fresh budget, `override {s.Task} <reason>` logs its work as it is, and `reopen plan` corrects the plan",
         _ => step.Kind.ToString(),
     };
 

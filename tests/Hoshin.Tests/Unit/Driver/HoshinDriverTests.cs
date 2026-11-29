@@ -132,6 +132,32 @@ public sealed class HoshinDriverTests
         Assert.Contains("T1 restarts", transcript, StringComparison.Ordinal);
     }
 
+    /// <summary>D14's appeal: the engineer overrides a task that used up its attempts, and the change goes on through checks and review.</summary>
+    [Fact]
+    public async Task Override_LogsAStoppedTasksWorkAsItIs_AndTheChangeGoesOn()
+    {
+        using var project = DriverProject.Create();
+        var agent = new ScriptedAgent { SkipTestThroughAttempt = 3 };
+        HumanDecision? stopped = null;
+
+        var (finished, transcript) = await project.RunToEnd(agent, d =>
+        {
+            if (d.Allowed.Contains(DecisionKind.Override) && stopped is null)
+            {
+                stopped = d;
+                return new OverrideTask("T1", "the test lives in another task");
+            }
+
+            return d.Allowed.Contains(DecisionKind.Accept) ? new Accept() : new Approve("");
+        });
+
+        Assert.True(finished.Success, $"{finished.Outcome}\n{transcript}");
+        Assert.NotNull(stopped);
+        Assert.Contains("override it to log its work as it is", stopped.Summary, StringComparison.Ordinal);
+        Assert.Equal(3, agent.Done.Count(r => r == Role.Implement));
+        Assert.Contains("T1 is logged as overridden by the engineer", transcript, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// F7 / REAL-RUN-1: reopening and accepting the plan again after a failed attempt moved HEAD with hoshin's own
     /// commits, and the head guard failed the next attempt as "HEAD moved outside the workflow". Now the accepted plan

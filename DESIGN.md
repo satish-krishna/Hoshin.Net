@@ -67,7 +67,7 @@ flowchart TB
 `Hoshin.Workflow.Driver` is how every host advances a change. `IHoshinDriver` has five calls: `ListOpenAsync`, `StartAsync`, `NextAsync`, `SubmitAsync` and `DecideAsync`. Each returns one `Turn`:
 
 - `AgentWork`: work for an agent. It carries a `Role` (`Intent`, `Spec`, `Plan`, `Fix`, `Review`, `Implement`), the role's procedure text, the brief, a `WorkId`, any feedback on the previous attempt, and a `WorkScope`. The scope names the working directory, the globs the agent may write, the globs it may not write, and the exact commands it may run (a task's `compile` and `test`).
-- `HumanDecision`: a decision only a person makes, with the decisions the change accepts now (`Accept`, `Approve`, `Decline`, `Reject`, `Reopen`, `Retry`). A build stopped on a task that used up its attempts is a `HumanDecision` offering `Retry` (`RetryTask(task)`) and `Reopen`, not `Finished`.
+- `HumanDecision`: a decision only a person makes, with the decisions the change accepts now (`Accept`, `Approve`, `Decline`, `Reject`, `Reopen`, `Retry`, `Override`). A build stopped on a task that used up its attempts is a `HumanDecision` offering `Retry` (`RetryTask(task)`), `Override` (`OverrideTask(task, reason)`) and `Reopen`, not `Finished`.
 - `Finished`: published, or stopped with the reason.
 
 Checks, the baseline, Red/Green judging, commits and publishing run inside the driver, and each turn lists what happened since the last one (`Happened`). The driver keeps no state in memory: everything is in git and `.git/hoshin`, so a host persists only the `ChangeRef`. A submit for work that is no longer current, or a decision the change does not accept now, throws `DriverRefusedException` and changes nothing.
@@ -126,6 +126,7 @@ stateDiagram-v2
     Retry --> Retry : "Verdict failed (attempt < maxAttempts)"
     Retry --> Stopped : "maxAttempts exhausted since the task's latest restart"
     Stopped --> Implement : "engineer retry <task> (restart: fresh budget from HEAD)"
+    Stopped --> RunChecks : "engineer override <task> <reason>, no tasks remain"
     Stopped --> AwaitAcceptPlan : "engineer reopen plan; accepting it again restarts every unfinished task"
 
     Implement --> RunChecks : "All tasks passed"
@@ -159,7 +160,7 @@ stateDiagram-v2
 - `NeedsApproval(Head, Reason)` — Built, checked, and cleanly reviewed change waiting for human approval at the current code head. Typed `/hoshin:decline <reason>` records a declined approval and routes back through a post-build fix step (`FIX-DECLINE-*`) carrying the reason, checks, review, and `NeedsApproval` again. Once approved and published (`Done(true)`), `StartHandler` clears `run.json` and turn files so every subsequent hook across all workspace sessions remains quiet and `/hoshin:build` dispatches nothing.
 - `Publish(Head, Ref)` — Fires `EventRunner` `change.done` (`ChangeDoneStep`) in Hoshin workspaces (pushing every repository on `change/<change>` and opening/reusing PRs via `IPullRequestClient`), with direct push + PR fallback in standalone `.hoshin/` repos.
 - `Handoff(Message)` — Per-session completion in a multi-repository change (this session's repository has no tasks left or waits on another repository, while the change itself continues elsewhere); has no step owner and clears `run.json` only from the owning session.
-- `Stopped(Task, Outcome)` — The build waits on the engineer: `Task` used up its attempts. It has no step owner and clears `run.json` like `Done`, but the change is not finished: `retry <task>` restarts the task, and `reopen plan` followed by accepting the plan again restarts every unfinished task (see Attempts and Restarts).
+- `Stopped(Task, Outcome)` — The build waits on the engineer: `Task` used up its attempts. It has no step owner and clears `run.json` like `Done`, but the change is not finished: `retry <task>` restarts the task, `override <task> <reason>` logs it as done (see Overrides), and `reopen plan` followed by accepting the plan again restarts every unfinished task (see Attempts and Restarts).
 - `Done(Success, Outcome)` — Change-level terminal state.
 
 Session ownership: while a non-stale `run.json` exists for any step that has an owner (`WorkflowEngine.HasOwner`), `StartHandler` blocks workflow skill invocations from other sessions with a message naming the owning session (keeping unrelated non-workflow prompts silent) and clears `run.json` only from the owning session or on change-level `Done`.
@@ -236,6 +237,10 @@ Before a drafted plan is committed, `PlanBaseCheck` checks each task against the
 ### Attempts and Restarts
 
 A task's budget is `maxAttempts` failed verdicts counted since its latest `WorkflowRestart` (ledger `restarts`: task, `fromAttempt`, `startHead`, reason), and `WorkflowHeadGuard` measures HEAD from that restart's `startHead` (from the first issue when there is none). Attempt numbers keep rising across restarts, because verdicts and issues are looked up by task and attempt. Two things write a restart, both through `TaskRestarter` into the ledger of the checkout the task runs in: the engineer's `retry <task>` at `Stopped`, which restarts from the checkout's HEAD and names the commits made since the task's last start that it now builds on; and accepting a plan again after build work (full or light track), which restarts every unfinished task that has started from the HEAD after the acceptance. So hoshin's own reopen, draft and accept commits are never "HEAD moved outside the workflow" (real run 1, F7), and failures against a plan that no longer exists don't count against the corrected one. Reopening is no longer refused because the change has build work; tasks already logged stay done.
+
+### Overrides
+
+An override is the engineer's appeal against a verdict (D14: a judge with appeals). `override <task> <reason>` applies to a task that failed an attempt, at `Stopped` or between attempts (the next step is `Retry`), and never while a subagent is working. `TaskOverrider` commits the task's working-tree changes as they are, in one `<type>(<scope>): <title>` commit with the `Plan-Task` trailer, and logs the task with those commits plus any commit made since its start (the head guard's start), so work the agent committed by hand counts too. The build log entry has `red: not observed: overridden by the engineer` and `departure: overridden by the engineer: <reason>`, the passed verdict carries the same departure, and `task.done` fires as for any logged task. Nothing reruns the rule being appealed; `build.finish` checks and review still gate the change. Two things are refused: a protected path among the task's changes or commits (an override waives a verdict, not a document's acceptance), and a task with no work at all. `override` is engineer-only, like `retry`.
 
 ### Task Kinds
 
@@ -324,7 +329,7 @@ Hoshin.Net reads layout 2 JSONC only. YAML front matter, layout 1 documents and 
 | **Portable CLI** | `artifacts/portable/` | Framework-dependent `lib/` (`hoshin.dll`, `Hoshin.Workflow.dll`, `Markdig.dll`, `Gherkin.dll`, `Cucumber.Messages.dll`, runtimeconfig, deps) + `skills/`. Runs via Microsoft's signed `dotnet` host with no native executables or code-signing friction. |
 | **NuGet Library** | `artifacts/nuget/Hoshin.Workflow.<version>.nupkg` | `Hoshin.Workflow.dll` with embedded JSON schemas, workspace templates, and all role/skill procedures, including the driver and `HoshinServices`; depends only on `Markdig` and `Gherkin`. |
 | **NuGet MAF host** | `artifacts/nuget/Hoshin.Agents.<version>.nupkg` | `Hoshin.Agents.dll` (`HoshinAgentHost`, `ScopedTools`); depends on `Hoshin.Workflow` and `Microsoft.Agents.AI` 1.28.0. |
-| **Claude Code Plugin** | `artifacts/claude-code/` | `.claude-plugin/plugin.json` (version stamped from `-Version`), `hooks/hooks.json`, `lib/`, `roles/`, and one-line `skills/<name>/SKILL.md` wrappers (`disable-model-invocation: true` on `accept`, `decline`, `reopen`, `retry` and `done`) + verbatim `references/procedure.md` for all 13 packaged user skills (`intent`, `spec`, `plan`, `build`, `review`, `fix`, `done`, `accept`, `decline`, `reopen`, `retry`, `setup`, `context`). |
+| **Claude Code Plugin** | `artifacts/claude-code/` | `.claude-plugin/plugin.json` (version stamped from `-Version`), `hooks/hooks.json`, `lib/`, `roles/`, and one-line `skills/<name>/SKILL.md` wrappers (`disable-model-invocation: true` on `accept`, `decline`, `reopen`, `retry`, `override` and `done`) + verbatim `references/procedure.md` for all 14 packaged user skills (`intent`, `spec`, `plan`, `build`, `review`, `fix`, `done`, `accept`, `decline`, `reopen`, `retry`, `override`, `setup`, `context`). |
 | **Local marketplace** | `artifacts/.claude-plugin/marketplace.json` | The `hoshin-net` marketplace, whose one plugin is `./claude-code`: `claude plugin marketplace add <artifacts>` then `claude plugin install hoshin@hoshin-net`. |
 | **Antigravity Bundle** | `artifacts/antigravity/.agents/` | `hooks.json` (unquoted relative paths for Windows `cmd /c` compatibility), `lib/`, `roles/`, and one-line `skills/<name>/SKILL.md` wrappers + verbatim `references/procedure.md` for all 10 packaged user skills. |
 

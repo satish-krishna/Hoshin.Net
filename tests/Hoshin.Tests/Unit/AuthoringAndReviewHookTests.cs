@@ -707,7 +707,7 @@ public sealed class AuthoringAndReviewHookTests
     {
         var expectedSkills = new[]
         {
-            "intent", "spec", "plan", "build", "review", "fix", "done", "accept", "decline", "reopen", "retry", "setup", "context", "implement",
+            "intent", "spec", "plan", "build", "review", "fix", "done", "accept", "decline", "reopen", "retry", "override", "setup", "context", "implement",
         };
         foreach (var name in expectedSkills)
         {
@@ -763,7 +763,7 @@ public sealed class AuthoringAndReviewHookTests
 
         // Verify Hoshin.Workflow assembly embeds all role/skill procedures.
         var embeddedNames = typeof(WorkflowEngine).Assembly.GetManifestResourceNames();
-        var packagedSkills = new[] { "intent", "spec", "plan", "build", "review", "fix", "done", "accept", "decline", "reopen", "retry", "setup", "context" };
+        var packagedSkills = new[] { "intent", "spec", "plan", "build", "review", "fix", "done", "accept", "decline", "reopen", "retry", "override", "setup", "context" };
         foreach (var role in packagedSkills.Append("implement"))
         {
             Assert.Contains(embeddedNames, n => n.EndsWith($".skills.{role}.procedure.md", StringComparison.OrdinalIgnoreCase));
@@ -784,7 +784,7 @@ public sealed class AuthoringAndReviewHookTests
 
                 var wrapperText = File.ReadAllText(skillMd);
                 Assert.Contains("Read `references/procedure.md` and follow it.", wrapperText);
-                if (skill is "accept" or "decline" or "reopen" or "retry" or "done")
+                if (skill is "accept" or "decline" or "reopen" or "retry" or "override" or "done")
                 {
                     Assert.Contains("disable-model-invocation: true", wrapperText);
                 }

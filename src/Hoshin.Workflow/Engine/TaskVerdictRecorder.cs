@@ -48,6 +48,11 @@ internal static class TaskVerdictRecorder
                 details["testCommit"] = verdict.TestCommit;
             }
 
+            if (verdict.Departure is { } departure)
+            {
+                details["departure"] = departure;
+            }
+
             var run = new EventRecord(
                 Event: "task.done",
                 Repo: ledger.Repo,

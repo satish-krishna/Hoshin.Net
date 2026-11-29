@@ -105,7 +105,7 @@ internal sealed class StartHandler(
         if (RequiresHumanInvocation(invoked, isFixAccept) && invocation.Source != SkillInvocationSource.User)
         {
             var cmd = FormatHumanOnlyCommand(invoked, isFixAccept, ev.Harness);
-            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, retry, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
+            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, retry, override, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
         }
 
         if (ev.IsAntigravity && ev.EventName == "PreInvocation")
@@ -160,16 +160,17 @@ internal sealed class StartHandler(
     }
 
     private static bool RequiresHumanInvocation(string invoked, bool isFixAccept) =>
-        invoked is "accept" or "decline" or "done" or "reject" or "reopen" or "retry" || isFixAccept;
+        invoked is "accept" or "decline" or "done" or "reject" or "reopen" or "retry" or "override" || isFixAccept;
 
-    private static string FormatHumanOnlyCommand(string invoked, bool isFixAccept, HookHarness harness) =>
-        isFixAccept
-            ? $"{HookInstructions.SkillCommand("fix", harness)} --accept"
-            : invoked == "decline"
-                ? $"{HookInstructions.SkillCommand("decline", harness)} <reason>"
-                : invoked == "retry"
-                    ? $"{HookInstructions.SkillCommand("retry", harness)} <task>"
-                    : HookInstructions.SkillCommand(invoked is "reject" or "reopen" ? invoked : "accept", harness);
+    private static string FormatHumanOnlyCommand(string invoked, bool isFixAccept, HookHarness harness) => invoked switch
+    {
+        _ when isFixAccept => $"{HookInstructions.SkillCommand("fix", harness)} --accept",
+        "decline" => $"{HookInstructions.SkillCommand("decline", harness)} <reason>",
+        "retry" => $"{HookInstructions.SkillCommand("retry", harness)} <task>",
+        "override" => $"{HookInstructions.SkillCommand("override", harness)} <task> <reason>",
+        "reject" or "reopen" => HookInstructions.SkillCommand(invoked, harness),
+        _ => HookInstructions.SkillCommand("accept", harness),
+    };
 
     private static string? ExtractBuildInstructions(string invoked, string rawArgs) =>
         invoked == "build" && rawArgs.Length > 0 ? rawArgs : null;
@@ -209,9 +210,9 @@ internal sealed class StartHandler(
             return HandleReopen(ev, repo, state, args, rolesRoot);
         }
 
-        if (invoked == "retry")
+        if (invoked is "retry" or "override")
         {
-            return HandleRetry(ev, repo, state, args, rolesRoot);
+            return HandleTaskDecision(ev, repo, state, invoked, args, rolesRoot);
         }
 
         var disagreement = TurnState.FormatNewProgressDisagreement(repo, state, _fs);
@@ -264,19 +265,23 @@ internal sealed class StartHandler(
         return EmitStartContext(ev, repo, $"The {target.Value.ToWireName()} is reopened (`status: draft`), committed as {WorkflowEngine.Short(commit)}. Next step: {WorkflowEngine.Describe(step)}. Tell the engineer, then end your turn.", $"reopen: {target.Value.ToWireName()} {WorkflowEngine.Short(commit)}");
     }
 
-    private (string? Output, string Decision) HandleRetry(NormalizedHookEvent ev, WorkflowRepo repo, WorkflowState state, string args, string? rolesRoot)
+    /// <summary>`retry &lt;task&gt;` or `override &lt;task&gt; &lt;reason&gt;`: the engineer's decision on a task that failed an attempt.</summary>
+    private (string? Output, string Decision) HandleTaskDecision(NormalizedHookEvent ev, WorkflowRepo repo, WorkflowState state, string invoked, string args, string? rolesRoot)
     {
-        var taskId = StartChangeResolver.StripLeadingFlags(args).Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-        var retried = _decisions.Retry(repo, state, taskId);
-        if (!retried.Applied)
+        var words = StartChangeResolver.StripLeadingFlags(args).Split([' ', '\t', '\r', '\n'], 2, StringSplitOptions.RemoveEmptyEntries);
+        var taskId = words.FirstOrDefault() ?? "";
+        var outcome = invoked == "retry"
+            ? _decisions.Retry(repo, state, taskId)
+            : _decisions.Override(repo, state, taskId, words.Length > 1 ? words[1].Trim().Trim('"').Trim() : "");
+        if (!outcome.Applied)
         {
             ClearRunIfOwned(repo, ev);
-            return EmitStartContext(ev, repo, $"{retried.Summary} Tell the engineer, then end your turn.", "retry: refused");
+            return EmitStartContext(ev, repo, $"{outcome.Summary} Tell the engineer, then end your turn.", $"{invoked}: refused");
         }
 
         var step = _advancer.Advance(repo, rolesRoot, ev.SessionId);
         ClearRunIfOwnedOrDone(repo, ev, step);
-        return EmitStartContext(ev, repo, HookInstructions.For(step, ev.Harness, repo.ReadStep()?.DispatchNonce, prefix: retried.Summary + "\n\n"), $"retry: {step.Kind}");
+        return EmitStartContext(ev, repo, HookInstructions.For(step, ev.Harness, repo.ReadStep()?.DispatchNonce, prefix: outcome.Summary + "\n\n"), $"{invoked}: {step.Kind}");
     }
 
     private static WorkflowDocument? ParseReopenDocument(string args) =>

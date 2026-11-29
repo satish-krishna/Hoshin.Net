@@ -10,14 +10,15 @@ public sealed record DecisionOutcome(DecisionKind Kind, bool Applied, string Sum
 
 /// <summary>
 /// Applies a person's decision to the change: accept a document or the fix documents, approve, decline, reject the
-/// intent, reopen an accepted document, or retry a task that used up its attempts. It checks the change accepts the decision now (through
+/// intent, reopen an accepted document, retry a task that used up its attempts, or override a task that failed an attempt. It checks the change accepts the decision now (through
 /// <see cref="WorkflowEngine.Gate"/>) and never decides who may make it: that is the host's job.
 /// </summary>
-public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents, TaskRestarter restarter)
+public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents, TaskRestarter restarter, TaskOverrider overrider)
 {
     private readonly IApprovalRecorder _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
     private readonly IDocumentCommitter _documents = documents ?? throw new ArgumentNullException(nameof(documents));
     private readonly TaskRestarter _restarter = restarter ?? throw new ArgumentNullException(nameof(restarter));
+    private readonly TaskOverrider _overrider = overrider ?? throw new ArgumentNullException(nameof(overrider));
 
     /// <summary>The skill name whose gate decides whether <paramref name="kind"/> is allowed now.</summary>
     public static string GateSkill(DecisionKind kind) => kind switch
@@ -27,6 +28,7 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         DecisionKind.Reject => "reject",
         DecisionKind.Reopen => "reopen",
         DecisionKind.Retry => "retry",
+        DecisionKind.Override => "override",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown decision."),
     };
 
@@ -141,6 +143,44 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         return new DecisionOutcome(DecisionKind.Retry, true, $"{task.Id} restarts from {WorkflowEngine.Short(retried.Restart.StartHead)} as attempt {retried.Restart.FromAttempt}, with {state.Plan.EffectiveMaxAttempts} attempts.{adopted}", []);
     }
 
+    /// <summary>
+    /// Logs <paramref name="taskId"/>, which failed an attempt (stopped, or between attempts), as done with its work as it is
+    /// and <paramref name="reason"/> as the build log's departure. Checks and review still gate the change.
+    /// </summary>
+    public DecisionOutcome Override(WorkflowRepo repo, WorkflowState state, string taskId, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var next = WorkflowEngine.Next(state);
+        var failed = next switch
+        {
+            Stopped s => s.Task,
+            Retry r => r.Agent.Task,
+            _ => null,
+        };
+        var task = state.Plan.Tasks.FirstOrDefault(t => string.Equals(t.Id, failed, StringComparison.Ordinal));
+        if (task is null || !string.Equals(task.Id, taskId?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Override, $"Only a task that failed an attempt is overridden. The next step is {WorkflowEngine.Describe(next)}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Override, $"An override needs a reason, which the build log keeps as {task.Id}'s departure.");
+        }
+
+        var outcome = _overrider.Override(repo, state, task, reason);
+        if (outcome.Verdict is not { } verdict)
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Override, $"{task.Id} is not overridden: {outcome.Refusal}");
+        }
+
+        return new DecisionOutcome(
+            DecisionKind.Override,
+            true,
+            $"{task.Id} is logged as overridden by the engineer at {WorkflowEngine.Short(verdict.Head)}, with {outcome.Commits.Count} commit(s) and the departure \"{reason.Trim()}\". build.finish checks and review still gate the change.",
+            outcome.Commits);
+    }
+
     /// <summary>The document a reopen applies to: the one named when it is accepted, else the latest accepted one.</summary>
     public static WorkflowDocument? ReopenTarget(WorkflowState state, WorkflowDocument? document)
     {
@@ -168,6 +208,7 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         DecisionKind.Approve or DecisionKind.Decline => next is NeedsApproval,
         DecisionKind.Reject or DecisionKind.Reopen => true,
         DecisionKind.Retry => next is Stopped,
+        DecisionKind.Override => next.Kind is StepKind.Stopped or StepKind.Retry,
         _ => false,
     };
 
