@@ -10,13 +10,14 @@ public sealed record DecisionOutcome(DecisionKind Kind, bool Applied, string Sum
 
 /// <summary>
 /// Applies a person's decision to the change: accept a document or the fix documents, approve, decline, reject the
-/// intent, or reopen an accepted document. It checks the change accepts the decision now (through
+/// intent, reopen an accepted document, or retry a task that used up its attempts. It checks the change accepts the decision now (through
 /// <see cref="WorkflowEngine.Gate"/>) and never decides who may make it: that is the host's job.
 /// </summary>
-public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents)
+public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommitter documents, TaskRestarter restarter)
 {
     private readonly IApprovalRecorder _approvals = approvals ?? throw new ArgumentNullException(nameof(approvals));
     private readonly IDocumentCommitter _documents = documents ?? throw new ArgumentNullException(nameof(documents));
+    private readonly TaskRestarter _restarter = restarter ?? throw new ArgumentNullException(nameof(restarter));
 
     /// <summary>The skill name whose gate decides whether <paramref name="kind"/> is allowed now.</summary>
     public static string GateSkill(DecisionKind kind) => kind switch
@@ -25,6 +26,7 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         DecisionKind.Decline => "decline",
         DecisionKind.Reject => "reject",
         DecisionKind.Reopen => "reopen",
+        DecisionKind.Retry => "retry",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown decision."),
     };
 
@@ -63,12 +65,12 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
                 var commit = _documents.AcceptDocument(repo, state, a.Document);
                 return commit is null
                     ? DecisionOutcome.NotApplied(DecisionKind.Accept, "The acceptance could not be committed.")
-                    : new DecisionOutcome(DecisionKind.Accept, true, $"The {a.Document.ToWireName()} is accepted, committed as {WorkflowEngine.Short(commit)}.", [commit]);
+                    : new DecisionOutcome(DecisionKind.Accept, true, $"The {a.Document.ToWireName()} is accepted, committed as {WorkflowEngine.Short(commit)}.{(a.Document == WorkflowDocument.Plan ? RestartUnfinished(repo, state, commit) : "")}", [commit]);
             case AwaitAcceptFix:
                 var commits = _documents.AcceptFixDocuments(repo, state);
                 return commits.Count == 0
                     ? DecisionOutcome.NotApplied(DecisionKind.Accept, "The light-track fix acceptance could not be committed.")
-                    : new DecisionOutcome(DecisionKind.Accept, true, $"The light-track fix documents are accepted ({string.Join(", ", commits.Select(WorkflowEngine.Short))}).", commits);
+                    : new DecisionOutcome(DecisionKind.Accept, true, $"The light-track fix documents are accepted ({string.Join(", ", commits.Select(WorkflowEngine.Short))}).{RestartUnfinished(repo, state, commits[^1])}", commits);
             default:
                 return DecisionOutcome.NotApplied(DecisionKind.Accept, "Nothing is awaiting acceptance.");
         }
@@ -118,6 +120,27 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
             : new DecisionOutcome(DecisionKind.Reopen, true, $"The {name} is reopened (`status: draft`), committed as {WorkflowEngine.Short(commit)}.", [commit]);
     }
 
+    /// <summary>Restarts <paramref name="taskId"/>, which used up its attempts, with a fresh budget from its checkout's HEAD.</summary>
+    public DecisionOutcome Retry(WorkflowRepo repo, WorkflowState state, string taskId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (WorkflowEngine.Next(state) is not Stopped stopped || !string.Equals(stopped.Task, taskId?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Retry, $"Only a task that used up its attempts is retried. The next step is {WorkflowEngine.Describe(WorkflowEngine.Next(state))}.");
+        }
+
+        var task = state.Plan.Tasks.First(t => t.Id == stopped.Task);
+        if (_restarter.Retry(repo, task) is not { } retried)
+        {
+            return DecisionOutcome.NotApplied(DecisionKind.Retry, $"{task.Id} could not be restarted: the HEAD of its checkout can't be read.");
+        }
+
+        var adopted = retried.Adopted.Count == 0
+            ? ""
+            : $" It builds on {retried.Adopted.Count} commit(s) made since its last start: {string.Join("; ", retried.Adopted)}.";
+        return new DecisionOutcome(DecisionKind.Retry, true, $"{task.Id} restarts from {WorkflowEngine.Short(retried.Restart.StartHead)} as attempt {retried.Restart.FromAttempt}, with {state.Plan.EffectiveMaxAttempts} attempts.{adopted}", []);
+    }
+
     /// <summary>The document a reopen applies to: the one named when it is accepted, else the latest accepted one.</summary>
     public static WorkflowDocument? ReopenTarget(WorkflowState state, WorkflowDocument? document)
     {
@@ -144,6 +167,13 @@ public sealed class DecisionApplier(IApprovalRecorder approvals, IDocumentCommit
         DecisionKind.Accept => next is AwaitAccept or AwaitAcceptFix,
         DecisionKind.Approve or DecisionKind.Decline => next is NeedsApproval,
         DecisionKind.Reject or DecisionKind.Reopen => true,
+        DecisionKind.Retry => next is Stopped,
         _ => false,
     };
+
+    private string RestartUnfinished(WorkflowRepo repo, WorkflowState state, string commit)
+    {
+        var restarted = _restarter.RestartUnfinished(repo, state, $"the plan was accepted again at {WorkflowEngine.Short(commit)}");
+        return restarted.Count == 0 ? "" : $" {string.Join(", ", restarted)} restart{(restarted.Count == 1 ? "s" : "")} from it with a fresh budget.";
+    }
 }

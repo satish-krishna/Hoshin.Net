@@ -97,6 +97,7 @@ internal static class TestServices
             r,
             r,
             r,
+            new TaskRestarter(Default.TaskRepoResolver, g, g, timeProvider ?? Time),
             FileSystem,
             WorkflowStateReader,
             Default.WorkflowEventBridge,

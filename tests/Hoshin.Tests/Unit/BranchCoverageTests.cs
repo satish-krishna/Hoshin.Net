@@ -197,9 +197,13 @@ public sealed class BranchCoverageTests
         Assert.Contains("uncommitted", WorkflowEngine.Gate(MakeState(spec: Doc("spec", uncommitted: true)), "reject")!);
         Assert.Null(WorkflowEngine.Gate(MakeState(), "reject"));
 
-        // Standalone reopen: rejected, has build work, dirty doc, none accepted, accepted
+        // Standalone reopen: rejected, dirty doc, none accepted, accepted. Build work no longer refuses it (F7): accepting
+        // the plan again restarts the unfinished tasks.
         Assert.Contains("rejected", WorkflowEngine.Gate(MakeState(intent: Doc("intent", head: "rejected")), "reopen")!);
-        Assert.Contains("build work", WorkflowEngine.Gate(MakeState(ledger: withVerdict), "reopen")!);
+        Assert.Null(WorkflowEngine.Gate(MakeState(ledger: withVerdict), "reopen"));
+        var loggedFix = MakeState(changeState: MakeChangeState(buildLogs: new Dictionary<string, string> { ["app"] = "build/app.md" }), isLightTrack: true);
+        Assert.Contains("light-track fix with a logged task", WorkflowEngine.Gate(loggedFix, "reopen")!);
+        Assert.Null(WorkflowEngine.Gate(MakeState(changeState: MakeChangeState(buildLogs: new Dictionary<string, string> { ["app"] = "build/app.md" })), "reopen"));
         Assert.Contains("uncommitted", WorkflowEngine.Gate(MakeState(planDoc: Doc("plan", uncommitted: true)), "reopen")!);
         Assert.Contains("No accepted", WorkflowEngine.Gate(MakeState(intent: Doc("intent", head: "draft"), spec: Doc("spec", head: "draft"), planDoc: Doc("plan", head: "draft")), "reopen")!);
         Assert.Null(WorkflowEngine.Gate(MakeState(), "reopen"));

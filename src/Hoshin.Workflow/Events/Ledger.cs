@@ -57,6 +57,7 @@ public sealed record RepoLedger(
     [property: JsonPropertyName("reds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<RedRecord>? Reds = null,
     [property: JsonPropertyName("issued"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowIssued>? Issued = null,
     [property: JsonPropertyName("verdicts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowVerdict>? Verdicts = null,
+    [property: JsonPropertyName("restarts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowRestart>? Restarts = null,
     [property: JsonPropertyName("baselines"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowBaselineRun>? Baselines = null,
     [property: JsonPropertyName("checks"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowCheckRun>? Checks = null,
     [property: JsonPropertyName("reviews"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<WorkflowReviewRun>? Reviews = null,
@@ -69,6 +70,9 @@ public sealed record RepoLedger(
 
     [JsonIgnore]
     public IReadOnlyList<WorkflowVerdict> WorkflowVerdicts => Verdicts ?? [];
+
+    [JsonIgnore]
+    public IReadOnlyList<WorkflowRestart> WorkflowRestarts => Restarts ?? [];
 
     [JsonIgnore]
     public IReadOnlyList<WorkflowBaselineRun> WorkflowBaselines => Baselines ?? [];

@@ -284,10 +284,10 @@ public static class WorkflowEngine
 
         var nextTask = state.Plan.Tasks.First(t => t.Id == nextId);
         var verdicts = state.VerdictsForTask(nextTask);
-        var failedVerdicts = verdicts.Where(v => !v.Passed).ToList();
+        var failedVerdicts = TaskAttempts.ChargedFailures(verdicts, state.RestartOf(nextTask));
         if (failedVerdicts.Count >= state.Plan.EffectiveMaxAttempts)
         {
-            return new Done(false, $"{nextTask.Id} failed {failedVerdicts.Count} attempts: {string.Join("; ", failedVerdicts[^1].Reasons)}");
+            return new Stopped(nextTask.Id, $"{nextTask.Id} failed {failedVerdicts.Count} attempts: {string.Join("; ", failedVerdicts[^1].Reasons)}");
         }
 
         var attempt = verdicts.Count + 1;
@@ -338,8 +338,8 @@ public static class WorkflowEngine
         _ => null,
     };
 
-    /// <summary>Returns <c>true</c> for every step kind that has a workflow owner (i.e. anything except <see cref="StepKind.Done"/> and <see cref="StepKind.Handoff"/>).</summary>
-    public static bool HasOwner(StepKind kind) => kind is not (StepKind.Done or StepKind.Handoff);
+    /// <summary>Returns <c>true</c> for every step kind that has a workflow owner (anything except <see cref="StepKind.Done"/>, <see cref="StepKind.Stopped"/> and <see cref="StepKind.Handoff"/>).</summary>
+    public static bool HasOwner(StepKind kind) => kind is not (StepKind.Done or StepKind.Stopped or StepKind.Handoff);
 
     public static string Describe(Step step) => step switch
     {
@@ -354,6 +354,7 @@ public static class WorkflowEngine
         Implement or Retry or RunChecks or Publish => "building the accepted plan (`build`)",
         Handoff h => h.Message,
         Done d => $"nothing: the change is finished ({d.Outcome})",
+        Stopped s => $"the engineer's decision: {s.Outcome}. `retry {s.Task}` gives it a fresh budget, and `reopen plan` corrects the plan",
         _ => step.Kind.ToString(),
     };
 

@@ -72,6 +72,7 @@ public sealed class HoshinServices
     private readonly Lazy<StepAdvancer> _stepAdvancer;
     private readonly Lazy<WorkSubmitter> _workSubmitter;
     private readonly Lazy<DecisionApplier> _decisionApplier;
+    private readonly Lazy<TaskRestarter> _taskRestarter;
 
     public TimeProvider TimeProvider { get; }
     public IFileSystem FileSystem { get; }
@@ -135,6 +136,8 @@ public sealed class HoshinServices
     public StepAdvancer StepAdvancer => _stepAdvancer.Value;
     public WorkSubmitter WorkSubmitter => _workSubmitter.Value;
     public DecisionApplier DecisionApplier => _decisionApplier.Value;
+
+    public TaskRestarter TaskRestarter => _taskRestarter.Value;
 
     public HoshinServices()
         : this(new EmbeddedSchemaValidator(), new ProcessCommandRunner(), TimeProvider.System, new PhysicalFileSystem())
@@ -260,7 +263,8 @@ public sealed class HoshinServices
         _changeStarter = new(() => new ChangeStarter(WorkspaceLocator, MarkerReader, ChangeLocator, ChangeList, ScopeRules, EventRunner, Git, Git, Git, FileSystem, TimeProvider));
         _stepAdvancer = new(() => new StepAdvancer(TaskEvaluator, CheckRunner, Publisher, FileSystem, WorkflowStateReader, WorkflowEventBridge));
         _workSubmitter = new(() => new WorkSubmitter(DocumentCommitter, StepAdvancer));
-        _decisionApplier = new(() => new DecisionApplier(ApprovalRecorder, DocumentCommitter));
+        _taskRestarter = new(() => new TaskRestarter(TaskRepoResolver, Git, Git, TimeProvider));
+        _decisionApplier = new(() => new DecisionApplier(ApprovalRecorder, DocumentCommitter, TaskRestarter));
     }
 
     /// <summary>Creates the harness-neutral driver over this composition (see <see cref="IHoshinDriver"/>).</summary>

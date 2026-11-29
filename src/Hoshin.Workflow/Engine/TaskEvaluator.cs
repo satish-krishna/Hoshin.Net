@@ -227,7 +227,7 @@ public sealed class TaskEvaluator(
             }
 
             var firstForTask = ledger.WorkflowIssued.FirstOrDefault(x => x.Task == agent.Task);
-            var taskStart = firstForTask?.StartHead ?? _gitQuery.CommitOf(targetRepo.Root, "HEAD") ?? "";
+            var taskStart = TaskAttempts.StartHead(ledger, agent.Task) ?? _gitQuery.CommitOf(targetRepo.Root, "HEAD") ?? "";
             var snapshot = WorkingTreeSnapshot.Capture(targetRepo, _gitStatus);
             var preIssuePaths = firstForTask?.PreIssuePaths ?? snapshot.PathDigests;
             var updatedIssued = new List<WorkflowIssued>(ledger.WorkflowIssued)
@@ -256,7 +256,7 @@ public sealed class TaskEvaluator(
         string? targetRepoName,
         bool isFix)
     {
-        var start = targetRepo.ReadLedger().WorkflowIssued.First(x => x.Task == agent.Task).StartHead;
+        var start = TaskAttempts.StartHead(targetRepo.ReadLedger(), agent.Task) ?? "";
         var previous = repo.ReadStep();
         var same = previous is not null && previous.Task == agent.Task && previous.Attempt == agent.Attempt;
         var activeSession = sessionId ?? previous?.SessionId ?? repo.ReadRunMarker()?.SessionId;

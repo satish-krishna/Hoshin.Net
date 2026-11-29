@@ -126,7 +126,7 @@ public static partial class GuardTamperingProtection
             }
 
             var next = WorkflowEngine.Next(state);
-            if (next is Done or Handoff)
+            if (next is Done or Stopped or Handoff)
             {
                 return null;
             }

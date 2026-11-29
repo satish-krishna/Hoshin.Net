@@ -26,6 +26,14 @@ internal static class WorkflowGate
             return GateReopen(state);
         }
 
+        if (normalized == "retry")
+        {
+            var stopped = WorkflowEngine.Next(state);
+            return stopped is Stopped
+                ? null
+                : $"`retry` can only run when a task has used up its attempts. The next step is {WorkflowEngine.Describe(stopped)}.";
+        }
+
         if (normalized == "decline")
         {
             var step = WorkflowEngine.Next(state);
@@ -102,12 +110,9 @@ internal static class WorkflowGate
             return $"`{state.Plan.Change}` is closed: its intent was rejected.";
         }
 
-        var hasBuildWork = state.ChangeState is { BuildLogs.Count: > 0 }
-            || state.Ledger.WorkflowVerdicts.Count > 0
-            || state.Ledger.WorkflowReviews.Count > 0;
-        if (hasBuildWork)
+        if (state.IsLightTrack && state.ChangeState is { BuildLogs.Count: > 0 })
         {
-            return $"`{state.Plan.Change}` already has build work; settle or clear it before reopening authoring documents.";
+            return $"`{state.Plan.Change}` is a light-track fix with a logged task, and its documents are accepted once. Retry the task that stopped, or abandon the change and start it again.";
         }
 
         var dirty = new[] { state.Intent, state.Spec, state.PlanDoc }.FirstOrDefault(d => d.Uncommitted);

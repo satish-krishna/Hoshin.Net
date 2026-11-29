@@ -21,6 +21,9 @@ internal sealed partial class ScriptedAgent
     /// <summary>When set, the first implement attempt changes code without a test, so Red is not observed.</summary>
     public bool SkipTestOnFirstAttempt { get; init; }
 
+    /// <summary>When above zero, every implement attempt up to this number changes code without a test.</summary>
+    public int SkipTestThroughAttempt { get; init; }
+
     private bool _brokePlan;
 
     public void Do(AgentWork work)
@@ -58,7 +61,7 @@ internal sealed partial class ScriptedAgent
     private List<(string Path, string Text)> Implement(int attempt)
     {
         var files = new List<(string, string)>();
-        if (!(SkipTestOnFirstAttempt && attempt == 1))
+        if (!(SkipTestOnFirstAttempt && attempt == 1) && attempt > SkipTestThroughAttempt)
         {
             files.Add(("test/shout.test.mjs", """
                 import test from 'node:test';
