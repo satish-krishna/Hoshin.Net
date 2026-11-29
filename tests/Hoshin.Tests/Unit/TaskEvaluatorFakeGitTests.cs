@@ -97,6 +97,8 @@ public sealed class TaskEvaluatorFakeGitTests
         public string? ShowFile(string dir, string rev, string path) => null;
         public List<GitFileEntry> ListFiles(string dir, string rev, string path) => [];
         public bool ExistsAt(string dir, string rev, string path) => false;
+
+        public bool IsIgnored(string dir, string path) => false;
         public int? CountCommits(string dir, string from, string to, IReadOnlyList<string> paths) => 0;
         public List<TrailerCommit> CommitsWithTrailer(string dir, string from, string to, string key, IReadOnlyList<string>? paths = null) => [];
         public string? LastCommitTouching(string dir, string range, IReadOnlyList<string> pathspec) => null;

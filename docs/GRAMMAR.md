@@ -51,6 +51,21 @@ Every plan task declares its `kind`, which alone decides how the build verifies 
 
 A task with no `kind`, one that is not in the table, a `red-green` or `test-only` task with no `test`, and a `no-test` or `docs` task with a `test` or `compile` are each a problem `check` reports. `read --json` prints `kind` (null when it is missing or unknown) and the three lists (empty when absent).
 
+When a plan reads without problems, the build checks it against the repositories it names before committing the draft, and refuses it back to its author with every problem found; a refusal costs no attempt. Paths are from the root of the task's repository in both layouts: in the `single-repo` layout that is the master's root, not the app's folder, and a task's `test` and `compile` commands run there too. Against the base branch of the task's repository (the change's `base`):
+
+- a path in `creates` must not exist, and a path in `updates` or `deletes` must;
+- each argument of `test` or `compile` that names a path must exist (as a file or a folder), or be a path in `creates` or a folder that holds one, and must not be a path in `deletes`; a path git ignores in the task's repository (an installed tool such as `node_modules/…`, or build output) is not checked. An argument names a path when it comes after the program, does not start with `-`, holds a `/`, and holds no `=`, `~`, `*`, `?` or `://`, so `--filter FullyQualifiedName~ClockTests` is not checked;
+- the check runs in the checkout the build will run the task in, and a base branch that can't be read there is a problem too: the check never passes a plan it could not run.
+
+Each path is then a test path when it matches `testPatterns`, otherwise a doc path when it matches `docPatterns`, otherwise other. `docPatterns` is a list of globs in `.hoshin.json` like `testPatterns`, and defaults to `**/*.md` and `docs/**`. The classes must fit the kind:
+
+| `kind` | Its paths |
+|---|---|
+| `red-green` | at least one test path and at least one other path; doc paths allowed |
+| `test-only` | at least one test path, and no other path; doc paths allowed |
+| `no-test` | at least one other path, and no test path; doc paths allowed |
+| `docs` | doc paths only |
+
 A finding may name its `repo`, its `concern` (`spec`, `bug` or `convention`) and, for a convention finding, the `rule` it breaks. All three are optional so that findings written before they existed still read, but a finding whose `concern` is `convention` and that has no `rule` is a problem: a convention finding stands on a written rule of its repository, and one without it is not read. A `repo` must be one of the repositories in its review's `commits`.
 
 A heading outside a fenced block is record-shaped when it is at any level from `#` to `######` (`Review` from `##`, since `# Review findings` is the document title) and its text starts with `T<digits>`, `F<digits>` or `Review` at a word boundary, so `T2`, `T12` and `F12` count and `T2a` does not. A record-shaped heading that does not match the shape above is a problem: `### T2 - second` and `#### Review history` are reported, while `### Testing strategy` is an ordinary heading. Independently of any heading, a `yaml` block that no record claims and that parses to a mapping holding the record key (`id` for a task or finding, `task` for an entry, `review` for a review header) is a problem wherever it sits, so a heading the rule does not anticipate, such as `### T2a` or `### Task T2`, cannot hide its record; a `yaml` example without that key is ordinary content.
@@ -479,7 +494,7 @@ A task's test must be seen to fail before the production code that makes it pass
 
 - The commands come from the plan as committed in HEAD of the change's master, never from the working tree, so a build cannot choose its own test. The task must be in that plan and must have a `test`.
 - The compile command runs first. When it fails the outcome is `could-not-compile` and the test command does not run. When it passes, or the task has none, the test command runs: it fails (`failed`), passes (`passed`) or could not run (`could-not-run`). A compile command that could not run also gives `could-not-run`.
-- Both run with no shell, in the repository's folder (the app's folder in the `single-repo` layout), with the program's environment and no standard input. A command that cannot start, or runs past 600 seconds, could not run, and its whole process tree is killed. `HOSHIN_RED_TIMEOUT`, a positive whole number of seconds written without a leading zero, replaces the 600; it exists for tests. Any other value (`0`, `05`, `1.5`, empty) is ignored and the 600-second default applies.
+- Both run with no shell, at the repository's root (the master's root in the `single-repo` layout, where the plan's paths start), with the program's environment and no standard input. A command that cannot start, or runs past 600 seconds, could not run, and its whole process tree is killed. `HOSHIN_RED_TIMEOUT`, a positive whole number of seconds written without a leading zero, replaces the 600; it exists for tests. Any other value (`0`, `05`, `1.5`, empty) is ignored and the 600-second default applies.
 - Exit 0 when the outcome is `failed`. Exit 1 when it is `passed` or `could-not-compile`, or when the command refused. Exit 2 when it is `could-not-run`, and when the command could not run at all (a usage error, a change or repository it cannot find).
 
 It refuses, runs nothing and stores nothing, with these problems:

@@ -152,15 +152,15 @@ test('refuses a task that is not in the plan, and bad usage exits 2', () => {
 });
 
 /**
- * A single-repo workspace whose change copy holds the accepted plan (T1 in app `api`, whose test command exits 0 in
- * the app's folder and 7 anywhere else) and one `test(demo): greet` commit with `Plan-Task: T1` touching `folder`.
+ * A single-repo workspace whose change copy holds the accepted plan (T1 in app `api`, whose test command exits 0 at
+ * the repository's root and 7 anywhere else) and one `test(demo): greet` commit with `Plan-Task: T1` touching `folder`.
  */
 function singleRepoTestCommit(folder) {
   const s = singleRepo();
   const started = run(s.repo, ['change', 'start', '--json', '--system', 'demo', '--change', CHANGE, '--type', 'feat', '--scope', 'PROJ-1', '--title', 'Greeting']);
   assert.equal(started.json.outcome, 'passed', JSON.stringify(started.json));
   const copy = started.json.details.copy;
-  const test = js("process.exit(require('path').basename(process.cwd()) === 'api' ? 0 : 7)");
+  const test = js("process.exit(require('fs').existsSync('apps/api') ? 0 : 7)");
   const text = plan('accepted', 'abc1234', [['T1', 'api']]).replace('"supports": []', `"supports": [],\n  "test": ${JSON.stringify(test)}`);
   write(join(copy, 'intent', 'demo', CHANGE, 'plan.md'), text);
   git(copy, 'add', '.');
@@ -176,10 +176,10 @@ function singleRepoTestCommit(folder) {
   return { head: git(copy, 'rev-parse', 'HEAD'), redApi, ledger };
 }
 
-test('runs the test in the app folder in the single-repo layout', () => {
+test('runs the test at the repository root in the single-repo layout, where plan paths start', () => {
   const { head, redApi, ledger } = singleRepoTestCommit('apps/api');
   const r = redApi();
-  // The command exits 0 only in apps/api, so a run anywhere else would exit 7: the test passing proves where it ran.
+  // The command exits 0 only where apps/api is a subfolder (the root), so a run in the app's folder would exit 7.
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.equal(r.json.outcome, 'passed');
   assert.equal(r.json.exitCode, 0);

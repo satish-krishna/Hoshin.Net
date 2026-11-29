@@ -114,7 +114,7 @@ public sealed class RedRecorder(
         }
 
         var timeout = TimeoutSeconds();
-        var (ran, outcome) = await RunAndClassifyAsync(entry, ctx.RepoPath, timeout).ConfigureAwait(false);
+        var (ran, outcome) = await RunAndClassifyAsync(entry, ctx.Root, timeout).ConfigureAwait(false);
 
         var record = new RedRecord(task, head, entry.Compile, entry.Test, outcome, ran.ExitCode, ran.Output, _time.GetUtcNow().ToString("O"));
         var folder = _ledger.LedgerFolder(ctx.Master, ctx.System, ctx.Change);

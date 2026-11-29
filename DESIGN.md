@@ -226,6 +226,10 @@ Before running the task's `test` command in the detached Red worktree (`.git/hos
 
 A changed path is classified as a test file if it matches either the file paths referenced in the task's `test` command argv or the repository's configured `testPatterns` in `.hoshin.json` (default: `test/**`, `tests/**`, `*.test.*`, `*Tests.cs`, `*Test.cs`).
 
+### Plan Check
+
+Before a drafted plan is committed, `PlanBaseCheck` checks each task against the base branch of its repository and the kind it declares (D14), using the pure rules in `PlanPathRules`: `creates` paths must not exist on the base and `updates`/`deletes` paths must; path arguments of `test` and `compile` must exist or be created by the task; and each path's class (test by `testPatterns`, then doc by `docPatterns`, default `**/*.md` and `docs/**`, then other) must fit the kind. Paths are from the repository's root in both layouts. A refused plan goes back to its author and costs no attempt.
+
 ### Task Kinds
 
 Every plan task declares its `kind` (`PlanTaskKind`), and the kind alone chooses the verdict; nothing is inferred from the task's other fields (D14). The grammar refuses a task whose `test` contradicts its kind, and the task lists its paths in `creates`, `updates` and `deletes`. `TaskEvaluator.EvaluateAndCommitTask` dispatches through `ITaskVerdictPolicy`:

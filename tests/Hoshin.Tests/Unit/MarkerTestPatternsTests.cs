@@ -77,4 +77,28 @@ public sealed class MarkerTestPatternsTests
         var problems = MarkerReader.MarkerProblems(raw!.Value);
         Assert.Contains(problems, p => p.Contains("testPatterns must be", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("\"docs/**\"")]
+    [InlineData("[123]")]
+    [InlineData("[\"\"]")]
+    public void MarkerProblems_InvalidDocPatterns_ReportsProblem(string rawDocPatterns)
+    {
+        var json = $$"""
+            {
+              "version": 1,
+              "systems": { "demo": { "repos": ["repo"] } },
+              "docPatterns": {{rawDocPatterns}}
+            }
+            """;
+        Assert.True(Jsonc.TryParse(json, out var raw, out _));
+        Assert.Contains(MarkerReader.MarkerProblems(raw!.Value), p => p.Contains("docPatterns must be", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MarkerProblems_ValidDocPatterns_AreAccepted()
+    {
+        Assert.True(Jsonc.TryParse("""{ "version": 1, "systems": { "demo": { "repos": ["repo"] } }, "docPatterns": ["handbook/**"] }""", out var raw, out _));
+        Assert.Empty(MarkerReader.MarkerProblems(raw!.Value));
+    }
 }

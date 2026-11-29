@@ -246,6 +246,7 @@ public sealed class HoshinServices
             ReviewReader,
             FrontMatterEdit,
             CrossChecker,
+            new PlanBaseCheck(TaskRepoResolver, Git, Git, Git, FileSystem),
             WorkflowEventBridge,
             FileSystem,
             TimeProvider));

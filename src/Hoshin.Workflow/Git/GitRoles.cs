@@ -35,6 +35,9 @@ public interface IGitStatus
     bool DiffersFromHead(string top, string path);
     bool Differs(string top, IReadOnlyList<string> revs, string path);
     string PorcelainStatusZ(string dir);
+
+    /// <summary>Whether git in <paramref name="dir"/> ignores <paramref name="path"/> (an installed tool or build output).</summary>
+    bool IsIgnored(string dir, string path);
 }
 
 /// <summary>Branch, base-ref, ancestry, and commit-range queries.</summary>
