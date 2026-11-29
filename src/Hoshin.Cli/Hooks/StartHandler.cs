@@ -105,7 +105,7 @@ internal sealed class StartHandler(
         if (RequiresHumanInvocation(invoked, isFixAccept) && invocation.Source != SkillInvocationSource.User)
         {
             var cmd = FormatHumanOnlyCommand(invoked, isFixAccept, ev.Harness);
-            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, retry, override, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
+            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, retry, override, abandon, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
         }
 
         if (ev.IsAntigravity && ev.EventName == "PreInvocation")
@@ -120,6 +120,12 @@ internal sealed class StartHandler(
         if (_changes.TryResolveOrStart(ev, ref repo, invocation, isFixAccept, EmitStartContext, out var earlyResponse))
         {
             return earlyResponse;
+        }
+
+        if (invoked == "abandon")
+        {
+            var abandoned = _decisions.Abandon(repo, ev.Cwd);
+            return EmitStartContext(ev, repo, $"{abandoned.Summary} Tell the engineer, then end your turn.", abandoned.Applied ? "abandon: discarded" : "abandon: refused");
         }
 
         var buildInstructions = ExtractBuildInstructions(invoked, rawArgs);
@@ -160,7 +166,7 @@ internal sealed class StartHandler(
     }
 
     private static bool RequiresHumanInvocation(string invoked, bool isFixAccept) =>
-        invoked is "accept" or "decline" or "done" or "reject" or "reopen" or "retry" or "override" || isFixAccept;
+        invoked is "accept" or "decline" or "done" or "reject" or "reopen" or "retry" or "override" or "abandon" || isFixAccept;
 
     private static string FormatHumanOnlyCommand(string invoked, bool isFixAccept, HookHarness harness) => invoked switch
     {
@@ -168,7 +174,7 @@ internal sealed class StartHandler(
         "decline" => $"{HookInstructions.SkillCommand("decline", harness)} <reason>",
         "retry" => $"{HookInstructions.SkillCommand("retry", harness)} <task>",
         "override" => $"{HookInstructions.SkillCommand("override", harness)} <task> <reason>",
-        "reject" or "reopen" => HookInstructions.SkillCommand(invoked, harness),
+        "reject" or "reopen" or "abandon" => HookInstructions.SkillCommand(invoked, harness),
         _ => HookInstructions.SkillCommand("accept", harness),
     };
 

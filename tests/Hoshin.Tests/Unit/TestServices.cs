@@ -99,6 +99,7 @@ internal static class TestServices
             r,
             new TaskRestarter(Default.TaskRepoResolver, g, g, timeProvider ?? Time),
             new TaskOverrider(g, g, g, g, Default.BuildLogWriter, Default.WorkflowEventBridge, Default.TaskRepoResolver, timeProvider ?? Time),
+            Default.ChangeAbandoner,
             FileSystem,
             WorkflowStateReader,
             Default.WorkflowEventBridge,

@@ -47,6 +47,10 @@ public static class ChangeLedgerPaths
         return Sanitize(string.IsNullOrWhiteSpace(folderName) ? "default" : folderName);
     }
 
+    /// <summary>The folder holding <paramref name="change"/>'s ledgers, one file per repository, under <paramref name="hoshinDir"/>.</summary>
+    public static string LedgerFolder(string hoshinDir, string system, string change) =>
+        Path.Combine(hoshinDir, Sanitize(system), Sanitize(change));
+
     public static string LegacyPerChangePath(string hoshinDir, string changeKey) =>
         Path.Combine(hoshinDir, "changes", Sanitize(changeKey), "workflow-ledger.json");
 

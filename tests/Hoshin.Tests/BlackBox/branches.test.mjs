@@ -321,21 +321,25 @@ test('change remove --abandon drops a rejected change but keeps the master branc
   commit(copy, { [intentFile]: intentJsonc('draft') }, `docs(PROJ-7): draft intent ${NEW}`);
   run(app, ['run', 'build.start', '--json', '--change', NEW]);
   git(app, 'checkout', '-q', 'main');
-  let r = run(master, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
-  assert.equal(r.status, 1);
   write(join(copy, intentFile), intentJsonc('rejected'));
-  r = run(master, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
-  assert.equal(r.status, 1);
   assert.equal(run(copy, ['commit', '--json', '--kind', 'reject-intent', '--change', NEW, '--', intentFile]).json.committed, true);
-  r = run(ws, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
+  const appTip = git(app, 'rev-parse', `change/${NEW}`);
+  const r = run(ws, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
   assert.equal(r.status, 0, JSON.stringify(r.json) + r.stderr);
-  assert.deepEqual(r.json, { change: NEW, problems: [], removed: ['copy', `app: change/${NEW}`], kept: [`master: change/${NEW} (it records the rejected intent)`] });
+  assert.deepEqual(r.json, {
+    change: NEW,
+    problems: [],
+    removed: ['copy', `app: change/${NEW}`, 'hoshin state'],
+    kept: [`master: change/${NEW} (it records the rejected intent)`],
+    recovery: [{ repo: 'app', path: app, branch: `change/${NEW}`, tip: appTip }],
+    discarded: [],
+  });
   assert.equal(existsSync(copy), false);
   assert.equal(git(master, 'log', '-1', '--format=%s', `change/${NEW}`), `docs(PROJ-7): reject intent ${NEW}`);
   assert.equal(git(app, 'branch', '--list', `change/${NEW}`), '');
 });
 
-test('change remove --abandon still refuses a rejected change with work in a product repository', () => {
+test('change remove --abandon discards work in a product repository of a rejected change, printing its tip', () => {
   const { ws, master, app } = workspace();
   start(master);
   const copy = copyOf(ws);
@@ -344,11 +348,13 @@ test('change remove --abandon still refuses a rejected change with work in a pro
   commit(copy, { [intentFile]: rejected }, `docs(PROJ-7): reject intent ${NEW}`);
   run(app, ['run', 'build.start', '--json', '--change', NEW]);
   commit(app, { 'hello.txt': 'hi' }, 'feat(PROJ-7): say hello');
+  const appTip = git(app, 'rev-parse', 'HEAD');
   git(app, 'checkout', '-q', 'main');
   const r = run(master, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
-  assert.equal(r.status, 1);
-  assert.match(r.json.problems.join('\n'), /app's change branch change\/2026-11-02-hello has commits beyond main: feat\(PROJ-7\): say hello/);
-  assert.equal(existsSync(copy), true);
+  assert.equal(r.status, 0, JSON.stringify(r.json) + r.stderr);
+  assert.deepEqual(r.json.recovery, [{ repo: 'app', path: app, branch: `change/${NEW}`, tip: appTip }]);
+  assert.equal(existsSync(copy), false);
+  assert.equal(git(app, 'branch', '--list', `change/${NEW}`), '');
 });
 
 test('change show prints every repository of the system with its branch and base', () => {
@@ -380,9 +386,18 @@ test('change remove --abandon drops a change nothing was done in: its copy and i
   start(master);
   run(app, ['run', 'build.start', '--json', '--change', NEW]);
   git(app, 'checkout', '-q', 'main');
+  const tip = git(master, 'rev-parse', `change/${NEW}`);
+  const appTip = git(app, 'rev-parse', `change/${NEW}`);
   const r = run(master, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
   assert.equal(r.status, 0, JSON.stringify(r.json) + r.stderr);
-  assert.deepEqual(r.json, { change: NEW, problems: [], removed: ['copy', `master: change/${NEW}`, `app: change/${NEW}`], kept: [] });
+  assert.deepEqual(r.json, {
+    change: NEW,
+    problems: [],
+    removed: ['copy', `master: change/${NEW}`, `app: change/${NEW}`, 'hoshin state'],
+    kept: [],
+    recovery: [{ repo: 'master', path: master, branch: `change/${NEW}`, tip }, { repo: 'app', path: app, branch: `change/${NEW}`, tip: appTip }],
+    discarded: [],
+  });
   assert.equal(existsSync(copyOf(ws)), false);
   assert.equal(git(master, 'branch', '--list', `change/${NEW}`), '');
   assert.equal(git(app, 'branch', '--list', `change/${NEW}`), '');
@@ -400,31 +415,43 @@ test("change remove --abandon counts a start commit that carries Generated-By: a
   assert.equal(existsSync(copy), false);
 });
 
-test('change remove --abandon refuses a change with work in it, and removes nothing', () => {
+test('change remove --abandon discards a change with work in it, clears its state, and prints how to recover', () => {
+  const { ws, master, app } = workspace();
+  start(master);
+  const copy = copyOf(ws);
+  commit(copy, { [`intent/demo/${NEW}/intent.md`]: '# Intent\n' }, 'docs(demo): change');
+  write(join(copy, 'draft.md'), 'x');
+  write(join(copy, 'README.md'), 'edited\n');
+  run(app, ['run', 'build.start', '--json', '--change', NEW]);
+  commit(app, { 'hello.txt': 'hi' }, 'feat(PROJ-7): say hello');
+  git(app, 'checkout', '-q', 'main');
+  const common = join(master, '.git', 'hoshin');
+  write(join(common, 'demo', NEW, 'app.json'), '{}\n');
+  write(join(common, 'demo', CHANGE, 'app.json'), '{}\n');
+  write(join(common, 'step.json'), JSON.stringify({ kind: 'Implement', changeFolder: join(copy, 'intent', 'demo', NEW) }) + '\n');
+  const tip = git(copy, 'rev-parse', 'HEAD');
+  const appTip = git(app, 'rev-parse', `change/${NEW}`);
+
+  const r = run(master, ['change', 'remove', '--json', '--change', NEW, '--abandon']);
+  assert.equal(r.status, 0, JSON.stringify(r.json) + r.stderr);
+  assert.deepEqual(r.json.problems, []);
+  assert.deepEqual(r.json.removed, ['copy', `master: change/${NEW}`, `app: change/${NEW}`, 'hoshin state']);
+  assert.deepEqual(r.json.recovery, [{ repo: 'master', path: master, branch: `change/${NEW}`, tip }, { repo: 'app', path: app, branch: `change/${NEW}`, tip: appTip }]);
+  assert.deepEqual([...r.json.discarded].sort(), ['README.md', 'draft.md']);
+  assert.equal(existsSync(copy), false);
+  assert.equal(existsSync(join(common, 'demo', NEW)), false, 'the change ledger was kept');
+  assert.equal(existsSync(join(common, 'demo', CHANGE, 'app.json')), true, "another change's ledger was removed");
+  assert.equal(existsSync(join(common, 'step.json')), false, "the change's step was kept");
+  git(master, 'branch', `change/${NEW}`, tip);
+  assert.equal(git(master, 'log', '-1', '--format=%s', `change/${NEW}`), 'docs(demo): change');
+});
+
+test('change remove --abandon refuses a checked-out product branch and a pull request, and removes nothing', () => {
   const refusals = [
-    {
-      what: 'a document committed in the copy',
-      setup: ({ ws }) => commit(copyOf(ws), { [`intent/demo/${NEW}/intent.md`]: '# Intent\n' }),
-      problem: /the master's change branch change\/2026-11-02-hello has commits beyond main: docs\(demo\): change/,
-    },
-    {
-      what: 'a commit in a product repository',
-      setup: ({ app }) => {
-        run(app, ['run', 'build.start', '--json', '--change', NEW]);
-        commit(app, { 'hello.txt': 'hi' }, 'feat(PROJ-7): say hello');
-        git(app, 'checkout', '-q', 'main');
-      },
-      problem: /app's change branch change\/2026-11-02-hello has commits beyond main: feat\(PROJ-7\): say hello/,
-    },
     {
       what: 'a product repository still on the change branch',
       setup: ({ app }) => run(app, ['run', 'build.start', '--json', '--change', NEW]),
       problem: /app has change\/2026-11-02-hello checked out/,
-    },
-    {
-      what: 'uncommitted files in the copy',
-      setup: ({ ws }) => write(join(copyOf(ws), 'draft.md'), 'x'),
-      problem: /the change's copy has uncommitted files: draft\.md/,
     },
     {
       what: 'a pull request in change.jsonc',

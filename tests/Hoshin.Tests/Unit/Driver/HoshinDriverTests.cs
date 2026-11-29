@@ -132,6 +132,26 @@ public sealed class HoshinDriverTests
         Assert.Contains("T1 restarts", transcript, StringComparison.Ordinal);
     }
 
+    /// <summary>D15: abandoning finishes the change unsuccessfully, discards its copy and branch, and names the tip that brings it back.</summary>
+    [Fact]
+    public async Task Abandon_DiscardsTheChange_AndFinishesIt()
+    {
+        using var project = DriverProject.Create();
+        var change = await project.Start();
+        var tip = project.Git("rev-parse", "HEAD").Trim();
+        var copy = change.CheckoutRoot;
+
+        var finished = Assert.IsType<Finished>(await project.Driver.DecideAsync(change, new AbandonChange(), Engineer));
+
+        Assert.False(finished.Success);
+        Assert.Contains("is abandoned", finished.Outcome, StringComparison.Ordinal);
+        Assert.Contains(tip, finished.Outcome, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(copy), "the copy was kept");
+        Assert.Empty(await project.Driver.ListOpenAsync(new WorkspaceRef(project.Repo)));
+        var gone = await Assert.ThrowsAsync<Hoshin.Workflow.Common.CouldNotRunException>(() => project.Driver.DecideAsync(change, new AbandonChange(), Engineer));
+        Assert.Contains("is not in a git checkout", gone.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>D14's appeal: the engineer overrides a task that used up its attempts, and the change goes on through checks and review.</summary>
     [Fact]
     public async Task Override_LogsAStoppedTasksWorkAsItIs_AndTheChangeGoesOn()

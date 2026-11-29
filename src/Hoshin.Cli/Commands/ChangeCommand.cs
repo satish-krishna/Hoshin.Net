@@ -167,7 +167,15 @@ public sealed class ChangeCommand(
         var c = Locate(o);
         var copy = Path.Combine(ChangeLocator.CopiesFolder(c.Workspace), c.Change);
         var res = _changeRemove.Remove(new RemoveInput(c.Master, c.Workspace, c.System, c.Change, c.Repos, copy, o.Has("abandon")));
-        CliIo.PrintJson(new { change = c.Change, problems = res.Problems, removed = res.Removed, kept = res.Kept });
+        CliIo.PrintJson(new
+        {
+            change = c.Change,
+            problems = res.Problems,
+            removed = res.Removed,
+            kept = res.Kept,
+            recovery = res.Recovery.Select(t => new { repo = t.Repo, path = t.Path, branch = t.Branch, tip = t.Tip }),
+            discarded = res.Discarded,
+        });
         return res.Problems.Count == 0 ? ExitCodes.Pass : ExitCodes.Problems;
     }
 

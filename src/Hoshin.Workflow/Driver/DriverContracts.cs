@@ -117,6 +117,7 @@ public enum DecisionKind
     Reopen,
     Retry,
     Override,
+    Abandon,
 }
 
 /// <summary>A person's decision.</summary>
@@ -168,6 +169,15 @@ public sealed record RetryTask(string Task) : Decision
 public sealed record OverrideTask(string Task, string Reason) : Decision
 {
     public override DecisionKind Kind => DecisionKind.Override;
+}
+
+/// <summary>
+/// Discards the change: its copy with any uncommitted files, its branches and hoshin's state for it. The outcome names each
+/// deleted branch's tip, which brings it back. Refused while the change has a pull request.
+/// </summary>
+public sealed record AbandonChange : Decision
+{
+    public override DecisionKind Kind => DecisionKind.Abandon;
 }
 
 /// <summary>Who made a decision, and through which channel; recorded with the approval.</summary>

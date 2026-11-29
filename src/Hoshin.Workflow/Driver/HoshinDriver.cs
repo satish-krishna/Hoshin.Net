@@ -107,6 +107,14 @@ public sealed class HoshinDriver(
             throw new DriverRefusedException(refusal);
         }
 
+        if (decision is AbandonChange)
+        {
+            var abandoned = _decisions.Abandon(repo, sessionCwd: null);
+            return abandoned.Applied
+                ? Task.FromResult<Turn>(new Finished(false, abandoned.Summary, [new("decided", abandoned.Summary)]))
+                : throw new DriverRefusedException(abandoned.Summary);
+        }
+
         var note = $"approved by {by.Who} via {by.Channel}";
         var outcome = decision switch
         {

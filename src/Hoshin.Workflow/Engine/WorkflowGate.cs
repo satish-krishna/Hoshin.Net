@@ -11,7 +11,7 @@ internal static class WorkflowGate
     public static string? Evaluate(WorkflowState state, string skill)
     {
         var normalized = skill.ToLowerInvariant();
-        if (normalized is "setup" or "context")
+        if (normalized is "setup" or "context" or "abandon")
         {
             return null;
         }

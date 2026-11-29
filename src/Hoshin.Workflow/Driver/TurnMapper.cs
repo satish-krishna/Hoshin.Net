@@ -122,7 +122,7 @@ public static class TurnMapper
     {
         AwaitAccept a => $"The {a.Document.ToWireName()} is drafted and committed at {a.Path} ({WorkflowEngine.Short(a.Head)}). Accept it, reopen it, or reject the change.",
         AwaitAcceptFix f => $"The light-track fix documents are drafted and committed in {f.ChangeFolder} ({WorkflowEngine.Short(f.Head)}). Accept them or reject the fix.",
-        Stopped s => $"{s.Outcome}. Retry {s.Task} with a fresh budget, override it to log its work as it is, or reopen the plan to correct it.",
+        Stopped s => $"{s.Outcome}. Retry {s.Task} with a fresh budget, override it to log its work as it is, reopen the plan to correct it, or abandon the change.",
         NeedsApproval n => $"The change is built, checked and reviewed at {WorkflowEngine.Short(n.Head)}: {n.Reason}. Approve it to publish, or decline with a reason.",
         _ => WorkflowEngine.Describe(step),
     };
