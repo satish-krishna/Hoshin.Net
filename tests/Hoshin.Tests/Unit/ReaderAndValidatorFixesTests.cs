@@ -131,7 +131,7 @@ public sealed class ReaderAndValidatorFixesTests
             ### T1: Only R1.1
 
             ```jsonc
-            { "id": "T1", "repo": "app", "covers": ["R1.1"] }
+            { "id": "T1", "kind": "no-test", "updates": ["config/app.json"], "repo": "app", "covers": ["R1.1"] }
             ```
             """;
 

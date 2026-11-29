@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Git;
 
 namespace Hoshin.Workflow.Engine;
@@ -25,14 +26,15 @@ public interface ITaskVerdictPolicy
 }
 
 /// <summary>
-/// Verdict policy for tasks with <c>test: null</c> (no testable behavior such as configuration or documentation).
-/// Skips Red/Green, refuses any test-file changes, and records a single commit; <c>build.finish</c> checks prove the task.
+/// Verdict policy for <c>no-test</c> and <c>docs</c> tasks (no testable behavior, such as configuration or documentation).
+/// Skips Red/Green, refuses any test-file changes, and records a single commit (<c>docs(...)</c> for a docs task);
+/// <c>build.finish</c> checks prove the task.
 /// </summary>
 public sealed class NoTestPolicy : ITaskVerdictPolicy
 {
     public const string SkippedRedSummary = "skipped: no testable behavior";
 
-    public bool AppliesTo(WorkflowTask task) => task.Test is null or { Length: 0 };
+    public bool AppliesTo(WorkflowTask task) => task.Kind is PlanTaskKind.NoTest or PlanTaskKind.Docs;
 
     public WorkflowVerdict EvaluateAndCommit(TaskEvaluationContext context)
     {
@@ -53,7 +55,7 @@ public sealed class NoTestPolicy : ITaskVerdictPolicy
         }
 
         var paths = context.Changed.Select(c => c.Path).ToArray();
-        var workType = string.IsNullOrWhiteSpace(plan.WorkType) ? "feat" : plan.WorkType;
+        var workType = context.Task.Kind == PlanTaskKind.Docs ? "docs" : string.IsNullOrWhiteSpace(plan.WorkType) ? "feat" : plan.WorkType;
         var trailers = $"Plan-Task: {context.Task.Id}\nGenerated-By: hoshin";
         var commit = context.GitCommitter.CommitPaths(
             context.Repo.Root,
@@ -90,9 +92,7 @@ public sealed class NoTestPolicy : ITaskVerdictPolicy
 /// </summary>
 public sealed class RedGreenPolicy : ITaskVerdictPolicy
 {
-    public const string TestOnlyRedSummary = "not observed: the task changes only tests";
-
-    public bool AppliesTo(WorkflowTask task) => task.Test is { Length: > 0 };
+    public bool AppliesTo(WorkflowTask task) => task.Kind == PlanTaskKind.RedGreen;
 
     public WorkflowVerdict EvaluateAndCommit(TaskEvaluationContext context)
     {
@@ -105,11 +105,6 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         var prodChanges = context.Changed.Where(c => !WorkflowRepo.IsTestPath(c.Path, plan.EffectiveTestPatterns, taskTestFiles)).ToList();
         var taskEnv = AllowListedCommandRunner.CollectAdditionalEnvironment(plan.EnvAllow);
         var taskTimeout = plan.EffectiveTaskTimeout(task);
-
-        if (IsTestOnly(task, plan))
-        {
-            return EvaluateTestOnly(context, testCmd, testChanges, prodChanges, taskEnv, taskTimeout);
-        }
 
         var orderProblems = ValidateTestAndProdPartition(task.Id, testChanges, prodChanges);
         if (orderProblems.Count > 0)
@@ -143,67 +138,6 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         return CommitTwoPhaseAndVerifyGreen(context, testCmd, testChanges, prodChanges, redCheck.Summary, taskEnv, taskTimeout);
     }
 
-    /// <summary>
-    /// A task that changes only tests (D5's second kind): it has a test command and every file the plan names for it is a
-    /// test file. Declared by the plan, so a task that names a production file still needs a production change.
-    /// </summary>
-    public static bool IsTestOnly(WorkflowTask task, WorkflowPlan plan)
-    {
-        if (task.Test is not { Length: > 0 } testCmd || task.Files is not { Count: > 0 } files)
-        {
-            return false;
-        }
-
-        var taskTestFiles = WorkflowRepo.ExtractTestFilesFromArgv(testCmd, null, plan.EffectiveTestPatterns);
-        return files.All(f => WorkflowRepo.IsTestPath(f, plan.EffectiveTestPatterns, taskTestFiles));
-    }
-
-    /// <summary>
-    /// Verifies a test-only task: no production file changed, Green in the working tree, one <c>test</c> commit, and Green
-    /// at that commit. Red cannot be observed for a change that only touches tests, so it is recorded as not observed.
-    /// </summary>
-    private static WorkflowVerdict EvaluateTestOnly(
-        TaskEvaluationContext context,
-        string[] testCmd,
-        List<WorkingTreeChange> testChanges,
-        List<WorkingTreeChange> prodChanges,
-        IReadOnlyDictionary<string, string>? taskEnv,
-        TimeSpan taskTimeout)
-    {
-        var task = context.Task;
-        if (prodChanges.Count > 0)
-        {
-            return Failed(context, TestOnlyRedSummary, [$"order: {task.Id} changes only tests, but production files changed: {string.Join(", ", prodChanges.Select(c => c.Path))}"]);
-        }
-
-        if (testChanges.Count == 0)
-        {
-            return Failed(context, TestOnlyRedSummary, [$"order: no test file was added or modified for {task.Id}"]);
-        }
-
-        if (VerifyWorkingTreeGreen(context, testCmd, taskEnv, taskTimeout) is { } greenFail)
-        {
-            return greenFail;
-        }
-
-        var plan = context.State.Plan;
-        var trailers = $"Plan-Task: {task.Id}\nGenerated-By: hoshin";
-        var commit = context.GitCommitter.CommitPaths(context.Repo.Root, testChanges.Select(c => c.Path).ToArray(), [$"test({plan.Scope}): {task.Title}", trailers]);
-        if (!commit.Ok || string.IsNullOrEmpty(commit.Sha))
-        {
-            return ResetAndFail(context, TestOnlyRedSummary, $"git: test commit failed: {TaskCommitHelpers.Squash(commit.Error ?? commit.Output)}");
-        }
-
-        var greenHead = context.Runner.Run(context.Repo.Root, testCmd, taskTimeout, taskEnv);
-        if (!greenHead.Ok)
-        {
-            var kind = greenHead.TimedOut ? $"timed out after {(int)taskTimeout.TotalSeconds}s" : "failed";
-            return ResetAndFail(context, TestOnlyRedSummary, $"green: `{string.Join(' ', testCmd)}` {kind} at HEAD: {TaskCommitHelpers.Squash(greenHead.Tail(15))}");
-        }
-
-        return new WorkflowVerdict(task.Id, context.Attempt, commit.Sha, true, TestOnlyRedSummary, [], context.At);
-    }
-
     private static List<string> ValidateTestAndProdPartition(
         string taskId,
         List<WorkingTreeChange> testChanges,
@@ -223,7 +157,7 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         return reasons;
     }
 
-    private static WorkflowVerdict? VerifyWorkingTreeGreen(
+    internal static WorkflowVerdict? VerifyWorkingTreeGreen(
         TaskEvaluationContext context,
         string[] testCmd,
         IReadOnlyDictionary<string, string>? taskEnv,
@@ -297,13 +231,13 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         return new WorkflowVerdict(task.Id, context.Attempt, headSha, true, finalRed, [], context.At, testCommitSha);
     }
 
-    private static WorkflowVerdict ResetAndFail(TaskEvaluationContext context, string redSummary, string reason)
+    internal static WorkflowVerdict ResetAndFail(TaskEvaluationContext context, string redSummary, string reason)
     {
         context.GitCommitter.ResetMixed(context.Repo.Root, context.StartHead);
         return Failed(context, redSummary, [reason]);
     }
 
-    private static WorkflowVerdict Failed(TaskEvaluationContext context, string redSummary, IReadOnlyList<string> reasons) =>
+    internal static WorkflowVerdict Failed(TaskEvaluationContext context, string redSummary, IReadOnlyList<string> reasons) =>
         new(context.Task.Id, context.Attempt, context.StartHead, false, redSummary, reasons, context.At);
 }
 

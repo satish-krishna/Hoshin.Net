@@ -46,7 +46,7 @@ test('an indented jsonc example outside any record is ordinary content', () => {
   assert.deepEqual(checkText('plan.md', text), { out: [], status: 0 });
 });
 
-const TASK = '```jsonc\n{\n  "id": "T1",\n  "repo": "app"\n}\n```\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n';
+const TASK = '```jsonc\n{\n  "id": "T1",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/T1.ts"]\n}\n```\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n';
 
 test('a plan with ordinary ### headings and a jsonc example inside a task section passes', () => {
   const text =
@@ -70,7 +70,7 @@ test('a jsonc block directly under a record heading the reader did not take is s
 });
 
 const PLAN_HEAD = '```jsonc\n{\n  "layout": 2,\n  "system": "demo"\n}\n```\n\n# Plan: Example\n\n## Tasks\n\n### T1: First task\n\n' + TASK + '\n';
-const planBody = (id) => `\`\`\`jsonc\n{\n  "id": "${id}",\n  "repo": "app"\n}\n\`\`\`\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n`;
+const planBody = (id) => `\`\`\`jsonc\n{\n  "id": "${id}",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/${id}.ts"]\n}\n\`\`\`\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n`;
 const LOG_HEAD = '```jsonc\n{ "layout": 2 }\n```\n\n# Build log\n\n## Entries\n\n### T1\n\n```jsonc\n{\n  "task": "T1",\n  "commits": ["abc1234"]\n}\n```\n\n';
 const REVIEW_HEAD = '```jsonc\n{ "layout": 2 }\n```\n\n# Review findings\n\n## Review 1\n\n```jsonc\n{\n  "review": 1,\n  "reviewed_at": "2026-10-22",\n  "commits": { "kata": "840fa0c" }\n}\n```\n\n### F1\n\n```jsonc\n{\n  "id": "F1",\n  "severity": "low",\n  "file": "a.ts",\n  "line": 1\n}\n```\n\nA typo.\n\n';
 const reviewBody = (id) => `\`\`\`jsonc\n{\n  "id": "${id}",\n  "severity": "low",\n  "file": "a.ts",\n  "line": 1\n}\n\`\`\`\n\nText.\n`;

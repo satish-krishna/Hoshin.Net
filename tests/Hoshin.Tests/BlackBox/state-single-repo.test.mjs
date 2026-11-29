@@ -9,7 +9,7 @@ import { singleRepo } from './helpers/single-repo.mjs';
 const NAME = '2026-11-02-wave';
 const DIR = `intent/demo/${NAME}`;
 const task = (id, repo) =>
-  `### ${id}: ${repo}\n\n\`\`\`jsonc\n{\n  "id": "${id}",\n  "repo": "${repo}",\n  "depends_on": []\n}\n\`\`\`\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n`;
+  `### ${id}: ${repo}\n\n\`\`\`jsonc\n{\n  "id": "${id}",\n  "repo": "${repo}",\n  "depends_on": [],\n  "kind": "no-test",\n  "creates": ["src/${id}.ts"]\n}\n\`\`\`\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n`;
 const PLAN = `\`\`\`jsonc\n{ "layout": 2, "system": "demo" }\n\`\`\`\n\n# Plan: Wave\n\n## Tasks\n\n${task('T1', 'api')}\n${task('T2', 'web')}`;
 
 function started() {

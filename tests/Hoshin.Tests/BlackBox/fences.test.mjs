@@ -24,7 +24,7 @@ const blockUnder = (text, heading) => lineOf(text, heading) + 2;
 
 const PLAN_HEAD = '```jsonc\n{\n  "layout": 2,\n  "system": "demo"\n}\n```\n\n# Plan: Example\n\n## Tasks\n\n';
 const planTask = (n, change = 'Change it.') =>
-  `### T${n}: Task ${n}\n\n\`\`\`jsonc\n{\n  "id": "T${n}",\n  "repo": "app"\n}\n\`\`\`\n\n#### Change\n\n${change}\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n\n`;
+  `### T${n}: Task ${n}\n\n\`\`\`jsonc\n{\n  "id": "T${n}",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/T${n}.ts"]\n}\n\`\`\`\n\n#### Change\n\n${change}\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n\n`;
 const LOG_HEAD = '```jsonc\n{ "layout": 2 }\n```\n\n# Build log\n\n';
 const logEntry = (n, prose = '') => `### T${n}\n\n\`\`\`jsonc\n{\n  "task": "T${n}",\n  "commits": ["abc123${n}"]\n}\n\`\`\`\n\n${prose}`;
 const REVIEW_HEAD =
@@ -128,7 +128,7 @@ for (const opener of ['```json', '```JSONC', '``` jsonc', '```Jsonc', '~~~jsonc'
     const text =
       PLAN_HEAD +
       planTask(1) +
-      `### T2: Second task\n\n${opener}\n{\n  "id": "T2",\n  "repo": "app"\n}\n${close}\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n`;
+      `### T2: Second task\n\n${opener}\n{\n  "id": "T2",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/T2.ts"]\n}\n${close}\n\n#### Change\n\nChange it.\n\n#### Tests\n\nTest it first.\n\n#### Done when\n\nIt works.\n`;
     assert.deepEqual(check('plan.md', text), { out: [], status: 0 });
     assert.deepEqual(read('plan.md', text, taskIds), ['T1', 'T2']);
   });

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hoshin.Cli.Hooks;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Events;
 using Xunit;
@@ -61,7 +62,7 @@ public sealed class PostBuildFixLoopTests
             changeFolder,
             changeName,
             "web",
-            """{ "id": "T1", "repo": "web", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/shout.test.mjs"] }""");
+            """{ "id": "T1", "kind": "red-green", "updates": ["test/shout.test.mjs"], "repo": "web", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/shout.test.mjs"] }""");
 
         // Complete T1 in `web`.
         var startT1 = RunStart("web-s1", webDir, "build", "");
@@ -205,7 +206,7 @@ public sealed class PostBuildFixLoopTests
             changeFolder,
             changeName,
             "app",
-            """{ "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/sub.test.mjs"] }""");
+            """{ "id": "T1", "kind": "red-green", "updates": ["test/sub.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/sub.test.mjs"] }""");
 
         // Build T1 with a TODO comment that passes T1's unit test but fails the `no-todo` build.finish check.
         var startT1 = RunStart("app-s1", appDir, "build", "");
@@ -284,7 +285,7 @@ public sealed class PostBuildFixLoopTests
             "c1",
             "shop",
             "main",
-            [new WorkflowTask("T1", "Api task", "Do T1", ["node", "--test"], Repo: "api")],
+            [new WorkflowTask("T1", "Api task", "Do T1", PlanTaskKind.RedGreen, [], [], [], ["node", "--test"], Repo: "api")],
             [],
             MaxAttempts: 2);
 
@@ -428,7 +429,7 @@ public sealed class PostBuildFixLoopTests
                 ### T1: First
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": null }
+                { "id": "T1", "kind": "no-test", "updates": ["config/app.json"], "repo": "repo", "test": null }
                 ```
 
                 #### Change

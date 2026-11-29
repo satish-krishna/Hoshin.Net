@@ -226,12 +226,12 @@ Before running the task's `test` command in the detached Red worktree (`.git/hos
 
 A changed path is classified as a test file if it matches either the file paths referenced in the task's `test` command argv or the repository's configured `testPatterns` in `.hoshin.json` (default: `test/**`, `tests/**`, `*.test.*`, `*Tests.cs`, `*Test.cs`).
 
-### Tasks Without Testable Behavior (`test: null`)
+### Task Kinds
 
-Plan tasks may omit `test` or set `"test": null` for non-testable work (configuration, documentation). `WorkflowRunner.EvaluateAndCommitTask` dispatches through `ITaskVerdictPolicy`:
-- `RedGreenPolicy` handles tasks with a `test` command (two-phase test + production commits with isolated detached-worktree Red).
-- `NoTestPolicy` handles tasks with `test: null`: skips Red/Green (`red: "skipped: no testable behavior"`), requires at least one non-test change, refuses any test-file modification (`order: a task with no test must not change test files`), and records one `<type>(<scope>): <title>` commit. The repository's `build.finish` checks still run afterward to verify the change.
-- A task with a `test` command whose plan `files` are all test files is **test-only** (`RedGreenPolicy.IsTestOnly`, D5's second kind, such as fixing a flaky test's synchronization). It refuses any production change, verifies Green in the working tree, records one `test(<scope>): <title>` commit, verifies Green at that commit, and records Red as `not observed: the task changes only tests` (the build log carries it). A task whose `files` name any production file keeps the Red/Green rules.
+Every plan task declares its `kind` (`PlanTaskKind`), and the kind alone chooses the verdict; nothing is inferred from the task's other fields (D14). The grammar refuses a task whose `test` contradicts its kind, and the task lists its paths in `creates`, `updates` and `deletes`. `TaskEvaluator.EvaluateAndCommitTask` dispatches through `ITaskVerdictPolicy`:
+- `RedGreenPolicy` handles `red-green` tasks: two-phase test + production commits with isolated detached-worktree Red.
+- `TestOnlyPolicy` handles `test-only` tasks (D5's second kind, such as fixing a flaky test's synchronization): it refuses any production change, verifies Green in the working tree, records one `test(<scope>): <title>` commit, verifies Green at that commit, and records Red as `not observed: the task changes only tests` (the build log carries it).
+- `NoTestPolicy` handles `no-test` and `docs` tasks: skips Red/Green (`red: "skipped: no testable behavior"`), refuses any test-file modification (`order: a task with no test must not change test files`), and records one `<type>(<scope>): <title>` commit, `docs(<scope>): <title>` for a docs task. The repository's `build.finish` checks still run afterward to verify the change.
 
 ## 5. Dual-Harness Hook Protocol (Claude Code & Antigravity)
 

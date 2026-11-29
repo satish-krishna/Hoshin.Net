@@ -18,7 +18,7 @@ public sealed class ScopedWorkflowLedgerTests
         ### T1: First task
 
         ```jsonc
-        { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+        { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
         ```
 
         #### Change

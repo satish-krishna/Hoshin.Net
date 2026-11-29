@@ -35,7 +35,7 @@ const FM2 = '```jsonc\n{\n  "layout": 2,\n  "system": "demo"\n}\n```\n';
 const FENCE = '```';
 
 function task2(id, { fields, tests = true, name = 'Do the thing' } = {}) {
-  const block = fields === undefined ? JSON.stringify({ id, repo: 'app', depends_on: [] }, null, 2) : fields;
+  const block = fields === undefined ? JSON.stringify({ id, repo: 'app', depends_on: [], kind: 'no-test', creates: [`src/${id}.ts`] }, null, 2) : fields;
   return [
     `### ${id}: ${name}`,
     '',
@@ -69,7 +69,7 @@ test('check is deterministic on a plan with two problems', () => {
 
 test('every plan layout problem is reported with file and line', () => {
   const heads = `${FM2}\n# Plan\n\n## Tasks\n\n`;
-  const mismatchBody = heads + task2('T7', { fields: '{\n  "id": "T8",\n  "repo": "app"\n}' });
+  const mismatchBody = heads + task2('T7', { fields: '{\n  "id": "T8",\n  "repo": "app",\n  "kind": "no-test",\n  "creates": ["src/a.ts"]\n}' });
   const mismatch = planFile(mismatchBody);
   let r = run(['check', mismatch]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -85,7 +85,7 @@ test('every plan layout problem is reported with file and line', () => {
   r = run(['check', noFields]);
   assert.equal(r.stdout.replace(/\r\n/g, '\n'), `${noFields}:${lineOf(noFieldsBody, '### T7')}: task T7 has no fields block\n`);
 
-  const strayBody = heads + task2('T7', { fields: '{\n  "id": "T7",\n  "repo": "billing"\n}' });
+  const strayBody = heads + task2('T7', { fields: '{\n  "id": "T7",\n  "repo": "billing",\n  "kind": "no-test",\n  "creates": ["src/a.ts"]\n}' });
   const stray = planFile(strayBody, ['app', 'web']);
   r = run(['check', stray]);
   assert.equal(r.stdout.replace(/\r\n/g, '\n'), `${stray}:${lineOf(strayBody, '"repo": "billing"')}: task T7 names repository billing, not in system demo\n`);
@@ -107,8 +107,8 @@ test('layout 2 reads fields, sections and shared decisions', () => {
     '',
     '## Tasks',
     '',
-    task2('T1', { fields: JSON.stringify({ id: 'T1', repo: 'app', depends_on: [], uses: [], files: ['a.ts', 'b.ts'], covers: ['R1.1'], supports: ['R2.1'] }, null, 2) }),
-    task2('T2', { fields: JSON.stringify({ id: 'T2', repo: 'app', depends_on: ['T1'], uses: ['how a problem is reported'] }, null, 2) }),
+    task2('T1', { fields: JSON.stringify({ id: 'T1', repo: 'app', depends_on: [], uses: [], kind: 'red-green', test: ['cargo', 'test'], creates: ['a.ts'], updates: ['b.ts'], deletes: ['c.ts'], covers: ['R1.1'], supports: ['R2.1'] }, null, 2) }),
+    task2('T2', { fields: JSON.stringify({ id: 'T2', repo: 'app', depends_on: ['T1'], uses: ['how a problem is reported'], kind: 'no-test', creates: ['src/T2.ts'] }, null, 2) }),
   ].join('\n');
   const file = planFile(body);
   const result = read(file);
@@ -117,9 +117,10 @@ test('layout 2 reads fields, sections and shared decisions', () => {
   assert.deepEqual(result.problems, []);
   const [t1, t2] = result.document.tasks;
   assert.deepEqual(
-    [t1.id, t1.name, t1.repo, t1.depends_on, t1.files, t1.covers, t1.supports],
-    ['T1', 'Do the thing', 'app', [], ['a.ts', 'b.ts'], ['R1.1'], ['R2.1']],
+    [t1.id, t1.name, t1.repo, t1.depends_on, t1.kind, t1.creates, t1.updates, t1.deletes, t1.covers, t1.supports],
+    ['T1', 'Do the thing', 'app', [], 'red-green', ['a.ts'], ['b.ts'], ['c.ts'], ['R1.1'], ['R2.1']],
   );
+  assert.equal('files' in t1, false);
   assert.deepEqual(t2.depends_on, ['T1']);
   assert.deepEqual(t2.uses, ['how a problem is reported']);
   assert.deepEqual(t1.sections.map((s) => s.title), ['Change', 'Tests', 'Done when']);
@@ -172,8 +173,8 @@ test('the converted Layout 2 part-2 plan yields its 30 tasks with their dependen
 });
 
 test('a layout 2 task reads its test and compile commands, and null when absent', () => {
-  const fields = JSON.stringify({ id: 'T1', repo: 'app', test: ['cargo', 'test', 'greeting'], compile: ['cargo', 'test', 'greeting', '--no-run'] }, null, 2);
-  const result = read(planFile(`${FM2}\n## Tasks\n${task2('T1', { fields })}${task2('T2', { fields: '{"id":"T2","repo":"app"}' })}`));
+  const fields = JSON.stringify({ id: 'T1', repo: 'app', kind: 'red-green', creates: ['src/a.test.ts'], updates: ['src/a.ts'], test: ['cargo', 'test', 'greeting'], compile: ['cargo', 'test', 'greeting', '--no-run'] }, null, 2);
+  const result = read(planFile(`${FM2}\n## Tasks\n${task2('T1', { fields })}${task2('T2', { fields: '{"id":"T2","repo":"app","kind":"no-test","creates":["src/b.ts"]}' })}`));
   assert.deepEqual(result.problems, []);
   const [t1, t2] = result.document.tasks;
   assert.deepEqual(t1.test, ['cargo', 'test', 'greeting']);
@@ -183,14 +184,14 @@ test('a layout 2 task reads its test and compile commands, and null when absent'
 });
 
 test('a test that is a string or an empty list is reported', () => {
-  let file = planFile(`${FM2}\n## Tasks\n${task2('T1', { fields: '{"id":"T1","repo":"app","test":"cargo test"}' })}`);
+  let file = planFile(`${FM2}\n## Tasks\n${task2('T1', { fields: '{"id":"T1","repo":"app","kind":"red-green","creates":["src/a.ts"],"test":"cargo test"}' })}`);
   assert.match(run(['check', file]).stdout, /task T1 fields field test must be array/);
-  file = planFile(`${FM2}\n## Tasks\n${task2('T1', { fields: '{"id":"T1","repo":"app","test":[]}' })}`);
+  file = planFile(`${FM2}\n## Tasks\n${task2('T1', { fields: '{"id":"T1","repo":"app","kind":"red-green","creates":["src/a.ts"],"test":[]}' })}`);
   assert.match(run(['check', file]).stdout, /task T1 fields field test must NOT have fewer than 1 items/);
 });
 
 test('a test or compile that is not a non-empty list of non-empty strings reads as null', () => {
-  const fields = '{"id":"T1","repo":"app","test":[],"compile":["cargo",3]}';
+  const fields = '{"id":"T1","repo":"app","kind":"red-green","creates":["src/a.ts"],"test":[],"compile":["cargo",3]}';
   const [t1] = read(planFile(`${FM2}\n## Tasks\n${task2('T1', { fields })}`)).document.tasks;
   assert.equal(t1.test, null);
   assert.equal(t1.compile, null);

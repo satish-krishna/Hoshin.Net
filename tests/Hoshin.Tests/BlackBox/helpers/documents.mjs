@@ -40,7 +40,7 @@ export function spec(status, pin = 'pending acceptance', scenarios = 2, change =
 
 export function plan(status, pin = 'pending acceptance', tasks = [['T1', 'app'], ['T2', 'app']], change = CHANGE) {
   const task = ([id, repo, dependsOn = []]) =>
-    `\n### ${id}: Do ${id}\n\n${fence({ id, repo, depends_on: dependsOn, uses: [], files: [`src/${id}.ts`], covers: ['R1.1'], supports: [] })}\n\n#### Change\n\nDo it.\n\n#### Tests\n\nTest it.\n\n#### Done when\n\nIt passes.\n`;
+    `\n### ${id}: Do ${id}\n\n${fence({ id, repo, depends_on: dependsOn, uses: [], kind: 'no-test', creates: [`src/${id}.ts`], covers: ['R1.1'], supports: [] })}\n\n#### Change\n\nDo it.\n\n#### Tests\n\nTest it.\n\n#### Done when\n\nIt passes.\n`;
   return (
     `${fence({ layout: 2, source_spec: `${change}/spec.md`, source_spec_commit: pin, system: 'demo', date: '2026-11-01', author: 't', status })}\n\n` +
     `# Plan: Greeting\n\n## Approach\n\nDo it.\n\n## Scenario coverage\n\n| Scenario | Test | Task |\n|---|---|---|\n| R1.1 | it shows | T1 |\n\n## Tasks\n` +
@@ -104,7 +104,8 @@ export function fixPlan(status, pin = 'pending acceptance', change = CHANGE) {
       repo: 'app',
       depends_on: [],
       uses: [],
-      files: ['src/greeting.ts'],
+      kind: 'no-test',
+      updates: ['src/greeting.ts'],
       covers: ['R1.1'],
       supports: [],
     })}\n\n#### Change\n\nFix it.\n\n#### Tests\n\nTest it.\n\n#### Done when\n\nIt passes.\n`

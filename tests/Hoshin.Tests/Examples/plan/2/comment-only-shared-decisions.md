@@ -17,9 +17,9 @@
 
 ```jsonc
 { "id": "T1",
-  "repo": "app",
+  "kind": "no-test", "repo": "app",
   "depends_on": [],
-  "files": ["src/a.ts"],
+  "updates": ["src/a.ts"],
   "covers": ["R1.1"] }
 ```
 

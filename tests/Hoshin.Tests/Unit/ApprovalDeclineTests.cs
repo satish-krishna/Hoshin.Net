@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hoshin.Cli.Hooks;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Xunit;
 
@@ -199,7 +200,7 @@ public sealed class ApprovalDeclineTests
     public void DeclinedApprovalFix_RetriesWithExtraInstructions_AndStopsAfterMaxAttempts()
     {
         var doc = new WorkflowDocState("plan.md", true, true, false, "accepted", "accepted");
-        var plan = new WorkflowPlan("c1", "shop", "main", [new WorkflowTask("T1", "Task 1", "Do T1", ["node", "--test"], Repo: "web")], []);
+        var plan = new WorkflowPlan("c1", "shop", "main", [new WorkflowTask("T1", "Task 1", "Do T1", PlanTaskKind.RedGreen, [], [], [], ["node", "--test"], Repo: "web")], []);
         var baseLedger = Hoshin.Workflow.Events.LedgerStore.Empty() with
         {
             Verdicts = [new WorkflowVerdict("T1", 1, "h1", true, "observed", [], DateTimeOffset.UtcNow)],
@@ -276,7 +277,7 @@ public sealed class ApprovalDeclineTests
                 ### T1: Greet
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change

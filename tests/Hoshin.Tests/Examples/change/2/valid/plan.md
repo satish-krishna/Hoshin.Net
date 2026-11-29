@@ -19,7 +19,7 @@
 
 ```jsonc
 { "id": "T1",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": [],
   "covers": ["R1.1"] }
 ```
@@ -36,7 +36,7 @@ Test it first.
 
 ```jsonc
 { "id": "T2",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": ["T1"],
   "covers": ["R1.2"] }
 ```
@@ -53,7 +53,7 @@ Test it too.
 
 ```jsonc
 { "id": "T3",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": ["T1", "T2"],
   "uses": ["How a diff is shown"] }
 ```

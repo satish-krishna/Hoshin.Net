@@ -312,7 +312,7 @@ public sealed class DocumentReaderTests
             ### T1: Custom
 
             ```jsonc
-            { "id": "T1", "repo": "app" }
+            { "id": "T1", "kind": "no-test", "updates": ["config/app.json"], "repo": "app" }
             ```
 
             #### Tests

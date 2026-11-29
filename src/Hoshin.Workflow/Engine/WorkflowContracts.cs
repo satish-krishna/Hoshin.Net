@@ -1,15 +1,22 @@
 using System.Text.Json.Serialization;
+using Hoshin.Workflow.Documents;
 
 namespace Hoshin.Workflow.Engine;
 
-/// <summary>A single task in a workflow plan; its optional test command is the verdict (null means no testable behavior).</summary>
+/// <summary>
+/// A single task in a workflow plan. Its declared <see cref="Kind"/> alone chooses the verdict; <see cref="Test"/> is the
+/// command that verdict runs, present exactly when the kind has one (the plan grammar enforces it).
+/// </summary>
 public sealed record WorkflowTask(
     string Id,
     string Title,
     string Text,
+    PlanTaskKind Kind,
+    IReadOnlyList<string> Creates,
+    IReadOnlyList<string> Updates,
+    IReadOnlyList<string> Deletes,
     string[]? Test,
     string[]? Compile = null,
-    List<string>? Files = null,
     int? TimeoutSeconds = null,
     string? Repo = null,
     List<string>? DependsOn = null);

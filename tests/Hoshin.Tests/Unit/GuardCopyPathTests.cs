@@ -32,7 +32,7 @@ public sealed class GuardCopyPathTests
                 ### T1: First
 
                 ```jsonc
-                { "id": "T1", "repo": "c1", "test": ["node", "--test", "test/t1.test.mjs"] }
+                { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "c1", "test": ["node", "--test", "test/t1.test.mjs"] }
                 ```
 
                 #### Change

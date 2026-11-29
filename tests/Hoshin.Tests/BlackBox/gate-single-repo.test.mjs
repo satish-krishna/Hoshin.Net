@@ -15,7 +15,9 @@ const task = (id, repo) => `### ${id}: ${repo}
 {
   "id": "${id}",
   "repo": "${repo}",
-  "depends_on": []
+  "depends_on": [],
+  "kind": "no-test",
+  "creates": ["src/${id}.ts"]
 }
 \`\`\`
 

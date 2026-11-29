@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hoshin.Cli.Hooks;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
@@ -33,7 +34,7 @@ public sealed class BranchCoverageTests
         new(
             "/repo",
             "/repo/.hoshin",
-            plan ?? SamplePlan(new WorkflowTask("T1", "Task 1", "Do 1", ["dotnet", "test"])),
+            plan ?? SamplePlan(new WorkflowTask("T1", "Task 1", "Do 1", PlanTaskKind.RedGreen, [], [], [], ["dotnet", "test"])),
             "aaaa1111",
             ledger ?? LedgerStore.Empty(),
             null,
@@ -241,8 +242,8 @@ public sealed class BranchCoverageTests
 
         // Circular cross-repo dependencies -> blocked Done
         var cyclicPlan = SamplePlan(
-            new WorkflowTask("T1", "A", "a", ["t"], Repo: "app", DependsOn: ["T2"]),
-            new WorkflowTask("T2", "B", "b", ["t"], Repo: "api", DependsOn: ["T1"]));
+            new WorkflowTask("T1", "A", "a", PlanTaskKind.RedGreen, [], [], [], ["t"], Repo: "app", DependsOn: ["T2"]),
+            new WorkflowTask("T2", "B", "b", PlanTaskKind.RedGreen, [], [], [], ["t"], Repo: "api", DependsOn: ["T1"]));
         Assert.Contains("blocked", Assert.IsType<Done>(WorkflowEngine.Next(MakeState(plan: cyclicPlan))).Outcome);
 
         // Describe & OwnerOf coverage
@@ -440,9 +441,9 @@ public sealed class BranchCoverageTests
         Directory.CreateDirectory(repoDir);
         var repo = new WorkflowRepo(repoDir, Path.Combine(repoDir, ".git"), Path.Combine(repoDir, ".hoshin"), TestServices.Git, TestServices.Git, TestServices.FileSystem, TestServices.Ledger);
         var now = DateTimeOffset.UtcNow;
-        var task = new WorkflowTask("T1", "Fix the test", "Wait for the right thing", ["dotnet", "test"], Files: ["tests/T1Tests.cs"]);
+        var task = new WorkflowTask("T1", "Fix the test", "Wait for the right thing", PlanTaskKind.TestOnly, [], ["tests/T1Tests.cs"], [], ["dotnet", "test"]);
         var state = MakeState(plan: SamplePlan(task));
-        var policy = new RedGreenPolicy();
+        var policy = new TestOnlyPolicy();
         List<WorkingTreeChange> testChange = [new("tests/T1Tests.cs", false, false)];
         var ok = new AllowListedCommandResult(0, "green", false, TimeSpan.Zero);
 
@@ -477,7 +478,7 @@ public sealed class BranchCoverageTests
         var wt = new StubGitWorktrees();
 
         // NoTestPolicy: commit failure resets mixed
-        var noTestTask = new WorkflowTask("T1", "Docs", "Update docs", Test: null);
+        var noTestTask = new WorkflowTask("T1", "Docs", "Update docs", PlanTaskKind.NoTest, [], [], [], Test: null);
         var noTestState = MakeState(plan: SamplePlan(noTestTask));
         var failCommitter = new StubGitCommitter(_ => new GitCommitOutcome(false, null, "hook failed", ""));
         var noTestRes = new NoTestPolicy().EvaluateAndCommit(new TaskEvaluationContext(
@@ -486,7 +487,7 @@ public sealed class BranchCoverageTests
         Assert.Equal(1, failCommitter.Resets);
 
         // RedGreenPolicy: missing test & missing prod partition
-        var rgTask = new WorkflowTask("T1", "Code", "Add code", Test: ["dotnet", "test"], Compile: ["dotnet", "build"]);
+        var rgTask = new WorkflowTask("T1", "Code", "Add code", PlanTaskKind.RedGreen, [], [], [], Test: ["dotnet", "test"], Compile: ["dotnet", "build"]);
         var rgState = MakeState(plan: SamplePlan(rgTask));
         var rgPolicy = new RedGreenPolicy();
 

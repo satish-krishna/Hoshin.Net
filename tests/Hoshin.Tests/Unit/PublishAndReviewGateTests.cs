@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Events;
@@ -18,7 +19,7 @@ public sealed class PublishAndReviewGateTests
         Change: "my-change",
         Scope: "demo",
         Base: "main",
-        Tasks: [new WorkflowTask("T1", "Do thing", "text", ["node", "--test", "test/t1.test.mjs"])],
+        Tasks: [new WorkflowTask("T1", "Do thing", "text", PlanTaskKind.RedGreen, [], [], [], ["node", "--test", "test/t1.test.mjs"])],
         Checks: [],
         Branch: branch);
 
@@ -114,7 +115,7 @@ public sealed class PublishAndReviewGateTests
                 ### T1: Task
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change
@@ -191,7 +192,7 @@ public sealed class PublishAndReviewGateTests
                 ### T1: Task
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change
@@ -254,7 +255,7 @@ public sealed class PublishAndReviewGateTests
                 ### T1: Task
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
+                { "id": "T1", "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo", "test": ["node", "-e", "process.exit(0)"] }
                 ```
 
                 #### Change

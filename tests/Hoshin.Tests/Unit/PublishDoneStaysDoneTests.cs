@@ -301,7 +301,7 @@ public sealed class PublishDoneStaysDoneTests
             ### T1: Implement behavior
 
             ```jsonc
-            { "id": "T1", "repo": "{{repoName}}", "depends_on": [], "covers": ["R1.1"], "test": null }
+            { "id": "T1", "repo": "{{repoName}}", "kind": "no-test", "updates": ["config/app.json"], "depends_on": [], "covers": ["R1.1"], "test": null }
             ```
 
             #### Change

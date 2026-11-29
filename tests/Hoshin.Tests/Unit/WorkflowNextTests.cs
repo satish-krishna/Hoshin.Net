@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Events;
 using Xunit;
@@ -18,8 +19,8 @@ public sealed class WorkflowNextTests
         Base: "main",
         Tasks: hasPlan
             ? [
-                new WorkflowTask("T1", "First task", "Do T1", ["node", "--test", "test/t1.test.mjs"]),
-                new WorkflowTask("T2", "Second task", "Do T2", ["node", "--test", "test/t2.test.mjs"]),
+                new WorkflowTask("T1", "First task", "Do T1", PlanTaskKind.RedGreen, [], [], [], ["node", "--test", "test/t1.test.mjs"]),
+                new WorkflowTask("T2", "Second task", "Do T2", PlanTaskKind.RedGreen, [], [], [], ["node", "--test", "test/t2.test.mjs"]),
               ]
             : [],
         Checks: [["node", "--test"]],
@@ -355,7 +356,7 @@ public sealed class WorkflowNextTests
                 ```jsonc
                 {
                   "id": "T1",
-                  "repo": "repo",
+                  "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo",
                   "test": ["node", "--test", "test/t1.test.mjs"]
                 }
                 ```
@@ -470,7 +471,7 @@ public sealed class WorkflowNextTests
                 ```jsonc
                 {
                   "id": "T1",
-                  "repo": "repo",
+                  "kind": "red-green", "updates": ["src/app.mjs"], "repo": "repo",
                   "test": ["node", "scripts/fake-dotnet-test.mjs"]
                 }
                 ```

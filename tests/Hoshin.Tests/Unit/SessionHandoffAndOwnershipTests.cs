@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Hoshin.Cli.Hooks;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Xunit;
 
@@ -139,8 +140,8 @@ public sealed class SessionHandoffAndOwnershipTests
             "shop",
             "main",
             [
-                new WorkflowTask("T1", "Api task", "Do T1", ["node", "--test"], Repo: "api"),
-                new WorkflowTask("T2", "Web task", "Do T2", ["node", "--test"], Repo: "web"),
+                new WorkflowTask("T1", "Api task", "Do T1", PlanTaskKind.RedGreen, [], [], [], ["node", "--test"], Repo: "api"),
+                new WorkflowTask("T2", "Web task", "Do T2", PlanTaskKind.RedGreen, [], [], [], ["node", "--test"], Repo: "web"),
             ],
             []);
         var ledger = Hoshin.Workflow.Events.LedgerStore.Empty() with
@@ -299,7 +300,7 @@ public sealed class SessionHandoffAndOwnershipTests
             ### T1: Multiply
 
             ```jsonc
-            { "id": "T1", "repo": "api", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/calc.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/calc.test.mjs"], "repo": "api", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/calc.test.mjs"] }
             ```
 
             #### Change
@@ -311,7 +312,7 @@ public sealed class SessionHandoffAndOwnershipTests
             ### T2: Shout
 
             ```jsonc
-            { "id": "T2", "repo": "web", "depends_on": [], "covers": ["R2.1"], "test": ["node", "--test", "test/shout.test.mjs"] }
+            { "id": "T2", "kind": "red-green", "updates": ["test/shout.test.mjs"], "repo": "web", "depends_on": [], "covers": ["R2.1"], "test": ["node", "--test", "test/shout.test.mjs"] }
             ```
 
             #### Change

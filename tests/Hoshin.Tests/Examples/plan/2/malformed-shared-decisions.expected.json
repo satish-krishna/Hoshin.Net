@@ -9,7 +9,12 @@
         "repo": "app",
         "depends_on": [],
         "uses": [],
-        "files": [],
+        "kind": "no-test",
+        "creates": [],
+        "updates": [
+          "config/app.json"
+        ],
+        "deletes": [],
         "covers": [],
         "supports": [],
         "test": null,
@@ -20,7 +25,7 @@
             "body": "Test it first."
           }
         ],
-        "text": "### T1: First task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"repo\": \"app\" }\n```\n\n#### Tests\n\nTest it first.",
+        "text": "### T1: First task\n\n```jsonc\n{ \"id\": \"T1\",\n  \"kind\": \"no-test\", \"updates\": [\"config/app.json\"], \"repo\": \"app\" }\n```\n\n#### Tests\n\nTest it first.",
         "line": 15
       }
     ],

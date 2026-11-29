@@ -339,7 +339,7 @@ public sealed class UnifiedHookRunResolutionTests
             ### T1: Multiply
 
             ```jsonc
-            { "id": "T1", "repo": "api", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/calc.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["test/calc.test.mjs"], "repo": "api", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "test/calc.test.mjs"] }
             ```
 
             #### Change

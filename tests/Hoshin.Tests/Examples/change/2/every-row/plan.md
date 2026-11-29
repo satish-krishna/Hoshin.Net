@@ -19,7 +19,7 @@
 
 ```jsonc
 { "id": "T1",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": [],
   "covers": ["R1.1"] }
 ```
@@ -36,7 +36,7 @@ One.
 
 ```jsonc
 { "id": "T2",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": ["T9"] }
 ```
 
@@ -52,7 +52,7 @@ Two.
 
 ```jsonc
 { "id": "T3",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": ["T4"],
   "uses": ["base branch"] }
 ```
@@ -69,7 +69,7 @@ Three.
 
 ```jsonc
 { "id": "T4",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": [],
   "uses": ["log format"],
   "covers": ["R9.2"] }
@@ -87,7 +87,7 @@ Four.
 
 ```jsonc
 { "id": "T4",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": [] }
 ```
 

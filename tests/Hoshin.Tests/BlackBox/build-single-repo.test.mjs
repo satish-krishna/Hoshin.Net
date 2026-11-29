@@ -26,7 +26,9 @@ const PLAN = `\`\`\`jsonc
 {
   "id": "T1",
   "repo": "api",
-  "depends_on": []
+  "depends_on": [],
+  "kind": "no-test",
+  "creates": ["src/api.ts"]
 }
 \`\`\`
 
@@ -44,7 +46,9 @@ Test it first.
 {
   "id": "T2",
   "repo": "web",
-  "depends_on": []
+  "depends_on": [],
+  "kind": "no-test",
+  "creates": ["src/web.ts"]
 }
 \`\`\`
 

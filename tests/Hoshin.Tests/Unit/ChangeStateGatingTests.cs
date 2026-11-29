@@ -224,7 +224,7 @@ public sealed class ChangeStateGatingTests
         ### T1: Add greeting helper
 
         ```jsonc
-        { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1"], "supports": [], "test": ["node", "--test", "test/greet.test.mjs"] }
+        { "id": "T1", "kind": "red-green", "updates": ["test/greet.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1"], "supports": [], "test": ["node", "--test", "test/greet.test.mjs"] }
         ```
 
         #### Change

@@ -19,9 +19,9 @@
 
 ```jsonc
 { "id": "T1",
-  "repo": "app",
+  "kind": "no-test", "repo": "app",
   "depends_on": [],
-  "files": ["src/a.ts"],
+  "updates": ["src/a.ts"],
   "covers": ["R1.1"] }
 ```
 
@@ -36,7 +36,7 @@ Quote a record the way a document about this format does:
 
 ```jsonc
 { "id": "T9",
-  "repo": "app" }
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app" }
 ```
 ````
 
@@ -52,7 +52,7 @@ It passes.
 
 ```jsonc
 { "id": "T2",
-  "repo": "app",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
   "depends_on": ["T1"],
   "uses": ["How a problem is reported"],
   "supports": ["R1.1"] }

@@ -35,7 +35,7 @@ public sealed class ParkedBuildResumptionTests
                 ### T1: Multiply
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "--test", "test/mul.test.mjs"] }
+                { "id": "T1", "kind": "red-green", "updates": ["test/mul.test.mjs"], "repo": "repo", "test": ["node", "--test", "test/mul.test.mjs"] }
                 ```
 
                 #### Change

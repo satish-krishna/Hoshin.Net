@@ -128,7 +128,7 @@ Five scenarios describe behavior of the plugin's `build` skill, not Kata: R5.1 a
 ```jsonc
 {
   "id": "T31",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -154,7 +154,7 @@ every path `kata-design/SKILL.md` names exists (checked with `ls` per path), `.c
 ```jsonc
 {
   "id": "T18",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -180,7 +180,7 @@ the four tests pass and `--output=x` never reaches git as an option.
 ```jsonc
 {
   "id": "T32",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -220,7 +220,7 @@ all tests pass.
 ```jsonc
 {
   "id": "T33",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T18",
     "T32"
@@ -255,7 +255,7 @@ both suites pass and the app builds with the regenerated bindings.
 ```jsonc
 {
   "id": "T34",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T33"
   ]
@@ -290,7 +290,7 @@ tests pass; under `npm start` the mock change at `plan-awaiting` shows Accept pl
 ```jsonc
 {
   "id": "T4",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -318,7 +318,7 @@ tests pass.
 ```jsonc
 {
   "id": "T19",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -344,7 +344,7 @@ all ten tests pass.
 ```jsonc
 {
   "id": "T35",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T32",
     "T4",
@@ -399,7 +399,7 @@ tests pass and bindings are regenerated.
 ```jsonc
 {
   "id": "T20",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T19"
   ]
@@ -433,7 +433,7 @@ all tests pass on Windows and Linux CI.
 ```jsonc
 {
   "id": "T21",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -459,7 +459,7 @@ tests pass.
 ```jsonc
 {
   "id": "T22",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T21"
   ]
@@ -487,7 +487,7 @@ tests pass on Windows and Linux CI, and a timed-out check leaves no child proces
 ```jsonc
 {
   "id": "T8",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T19"
   ]
@@ -528,7 +528,7 @@ tests pass without network access.
 ```jsonc
 {
   "id": "T9",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -554,7 +554,7 @@ the test passes and is `#[serial]`.
 ```jsonc
 {
   "id": "T37",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": []
 }
 ```
@@ -586,7 +586,7 @@ in `runs.rs`, failing first because the module does not exist. Run `node app/scr
 ```jsonc
 {
   "id": "T38",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T33",
     "T35",
@@ -623,7 +623,7 @@ in `plugin.rs` and `store.rs`, failing first because they do not exist. Run `car
 ```jsonc
 {
   "id": "T39",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T37",
     "T38"
@@ -654,7 +654,7 @@ tests pass and `npm run check:boot` renders the new route.
 ```jsonc
 {
   "id": "T40",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T39"
   ]
@@ -686,7 +686,7 @@ tests, lint and `check:wiring` pass, and every existing `run.store.spec.ts`, `lo
 ```jsonc
 {
   "id": "T41",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T33"
   ]
@@ -733,7 +733,7 @@ tests and lint pass.
 ```jsonc
 {
   "id": "T36",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T41"
   ]
@@ -764,7 +764,7 @@ the three tests pass once on the maintainer's machine, and the result and the cl
 ```jsonc
 {
   "id": "T42",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T33"
   ]
@@ -807,7 +807,7 @@ tests and lint pass.
 ```jsonc
 {
   "id": "T43",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T40",
     "T41"
@@ -845,7 +845,7 @@ tests, lint and `check:wiring` pass.
 ```jsonc
 {
   "id": "T44",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T34",
     "T43"
@@ -878,7 +878,7 @@ tests, lint, stylelint, `check:wiring`, `check:boot`, `check:interaction` pass.
 ```jsonc
 {
   "id": "T45",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T42",
     "T43",
@@ -915,7 +915,7 @@ tests, lint, stylelint, `check:wiring`, `check:boot`, `check:interaction` pass.
 ```jsonc
 {
   "id": "T25",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T20"
   ]
@@ -946,7 +946,7 @@ tests pass and `npm run build` succeeds within the existing initial-bundle budge
 ```jsonc
 {
   "id": "T47",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T25",
     "T34",
@@ -982,7 +982,7 @@ tests, lint, stylelint, `check:wiring`, `check:boot`, `check:interaction`, `chec
 ```jsonc
 {
   "id": "T46",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T45",
     "T47"
@@ -1019,7 +1019,7 @@ tests, lint, stylelint, `check:wiring`, `check:interaction` pass.
 ```jsonc
 {
   "id": "T48",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T46",
     "T47"
@@ -1050,7 +1050,7 @@ both scripts pass locally and in CI.
 ```jsonc
 {
   "id": "T49",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T45",
     "T47"
@@ -1093,7 +1093,7 @@ tests, lint, stylelint, `check:wiring`, `check:interaction` pass.
 ```jsonc
 {
   "id": "T28",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T49",
     "T47"
@@ -1126,7 +1126,7 @@ the full gate passes: tests, lint, stylelint, `check:wiring`, `check:boot`, `che
 ```jsonc
 {
   "id": "T50",
-  "repo": "kata",
+  "kind": "no-test", "updates": ["config/app.json"], "repo": "kata",
   "depends_on": [
     "T28"
   ]

@@ -138,9 +138,12 @@ public static class WorkflowPlanLoader
             t.Id,
             t.Name,
             string.Join("\n\n", t.Sections.Select(s => s.Body)),
+            t.Kind ?? throw new CouldNotRunException($"task {t.Id} has no kind; the plan check refuses a plan like this"),
+            t.Creates,
+            t.Updates,
+            t.Deletes,
             t.Test,
             t.Compile,
-            t.Files,
             t.Timeout,
             t.Repo,
             t.DependsOn);

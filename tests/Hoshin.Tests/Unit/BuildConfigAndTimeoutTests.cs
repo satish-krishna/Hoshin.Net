@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Workspace;
@@ -30,7 +31,7 @@ public sealed class BuildConfigAndTimeoutTests
                 ### T1: Slow task
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "-e", "setTimeout(()=>{},3000)"], "timeout": 1 }
+                { "id": "T1", "repo": "repo", "kind": "red-green", "updates": ["test/t1.test.mjs"], "test": ["node", "-e", "setTimeout(()=>{},3000)"], "timeout": 1 }
                 ```
 
                 #### Change
@@ -92,7 +93,7 @@ public sealed class BuildConfigAndTimeoutTests
     [Fact]
     public void Next_WithConfiguredMaxAttemptsOne_ReturnsDoneFalseAfterOneFailedVerdict()
     {
-        var task = new WorkflowTask("T1", "Do thing", "text", ["node", "--test", "test/t1.test.mjs"]);
+        var task = new WorkflowTask("T1", "Do thing", "text", PlanTaskKind.RedGreen, [], [], [], ["node", "--test", "test/t1.test.mjs"]);
         var plan = new WorkflowPlan(
             Change: "c1",
             Scope: "math",

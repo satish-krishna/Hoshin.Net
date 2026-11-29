@@ -149,7 +149,7 @@ public sealed class GuardSingleRepoCopyTests
             ### T1: Multiply
 
             ```jsonc
-            { "id": "T1", "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "app/test/calc.test.mjs"] }
+            { "id": "T1", "kind": "red-green", "updates": ["app/test/calc.test.mjs"], "repo": "app", "depends_on": [], "covers": ["R1.1"], "test": ["node", "--test", "app/test/calc.test.mjs"] }
             ```
 
             #### Change

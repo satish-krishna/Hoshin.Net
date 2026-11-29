@@ -32,7 +32,7 @@ public sealed class GuardShellAndMcpToolTests
                 ### T1: First
 
                 ```jsonc
-                { "id": "T1", "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
+                { "id": "T1", "kind": "red-green", "updates": ["test/t1.test.mjs"], "repo": "repo", "test": ["node", "--test", "test/t1.test.mjs"] }
                 ```
 
                 #### Change

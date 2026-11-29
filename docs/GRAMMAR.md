@@ -40,6 +40,17 @@ A plan task may hold `test`, the argv list that runs the task's failing test, an
 
 A `test` or `compile` that is not a list, or is an empty list, or holds an item that is not a non-empty string, is a problem `check` reports, and the reader then reads that field as `null`.
 
+Every plan task declares its `kind`, which alone decides how the build verifies it; nothing about a task is inferred from its other fields. It also lists the paths it changes, in `creates` (files it adds), `updates` (files it changes) and `deletes` (files it removes), each a list of paths from the repository's root: `/`-separated, not absolute, with no `.` or `..` segment, naming a file, never a folder. A task names at least one path and no path twice. `files` is not a field; a task that uses it is refused with what to write instead.
+
+| `kind` | `test` and `compile` | Verified by |
+|---|---|---|
+| `red-green` | `test` required | the test failing before the production change and passing after it: a `test(<scope>)` commit, then a `<type>(<scope>)` commit |
+| `test-only` | `test` required | the test passing with only tests changed: one `test(<scope>)` commit, Red recorded as `not observed: the task changes only tests` |
+| `no-test` | neither | one `<type>(<scope>)` commit with no test file changed; the `build.finish` checks prove it |
+| `docs` | neither | one `docs(<scope>)` commit with no test file changed |
+
+A task with no `kind`, one that is not in the table, a `red-green` or `test-only` task with no `test`, and a `no-test` or `docs` task with a `test` or `compile` are each a problem `check` reports. `read --json` prints `kind` (null when it is missing or unknown) and the three lists (empty when absent).
+
 A finding may name its `repo`, its `concern` (`spec`, `bug` or `convention`) and, for a convention finding, the `rule` it breaks. All three are optional so that findings written before they existed still read, but a finding whose `concern` is `convention` and that has no `rule` is a problem: a convention finding stands on a written rule of its repository, and one without it is not read. A `repo` must be one of the repositories in its review's `commits`.
 
 A heading outside a fenced block is record-shaped when it is at any level from `#` to `######` (`Review` from `##`, since `# Review findings` is the document title) and its text starts with `T<digits>`, `F<digits>` or `Review` at a word boundary, so `T2`, `T12` and `F12` count and `T2a` does not. A record-shaped heading that does not match the shape above is a problem: `### T2 - second` and `#### Review history` are reported, while `### Testing strategy` is an ordinary heading. Independently of any heading, a `yaml` block that no record claims and that parses to a mapping holding the record key (`id` for a task or finding, `task` for an entry, `review` for a review header) is a problem wherever it sits, so a heading the rule does not anticipate, such as `### T2a` or `### Task T2`, cannot hide its record; a `yaml` example without that key is ordinary content.
