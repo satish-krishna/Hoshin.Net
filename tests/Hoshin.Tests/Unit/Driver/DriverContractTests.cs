@@ -9,7 +9,7 @@ public sealed class DriverContractTests
     [Fact]
     public void EachDecision_ReportsItsKind()
     {
-        Decision[] decisions = [new Accept(), new Approve(""), new Decline("why"), new Reject(), new Reopen(WorkflowDocument.Spec)];
+        Decision[] decisions = [new Accept(), new Approve(""), new Decline("why"), new Reject(), new Reopen(WorkflowDocument.Spec), new RetryTask("T1")];
 
         Assert.Equal(Enum.GetValues<DecisionKind>(), decisions.Select(d => d.Kind));
     }
@@ -20,6 +20,7 @@ public sealed class DriverContractTests
     [InlineData(DecisionKind.Decline, "decline")]
     [InlineData(DecisionKind.Reject, "reject")]
     [InlineData(DecisionKind.Reopen, "reopen")]
+    [InlineData(DecisionKind.Retry, "retry")]
     public void GateSkill_NamesTheSkillWhoseGateDecides(DecisionKind kind, string skill) =>
         Assert.Equal(skill, DecisionApplier.GateSkill(kind));
 

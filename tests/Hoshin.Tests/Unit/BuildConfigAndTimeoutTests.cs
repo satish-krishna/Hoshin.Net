@@ -91,7 +91,7 @@ public sealed class BuildConfigAndTimeoutTests
     }
 
     [Fact]
-    public void Next_WithConfiguredMaxAttemptsOne_ReturnsDoneFalseAfterOneFailedVerdict()
+    public void Next_WithConfiguredMaxAttemptsOne_StopsAfterOneFailedVerdict()
     {
         var task = new WorkflowTask("T1", "Do thing", "text", PlanTaskKind.RedGreen, [], [], [], ["node", "--test", "test/t1.test.mjs"]);
         var plan = new WorkflowPlan(
@@ -111,9 +111,9 @@ public sealed class BuildConfigAndTimeoutTests
         var state = new WorkflowState("/repo", "/repo/.hoshin", plan, "abc1234", ledger, null, missingDoc, missingDoc, missingDoc);
 
         var next = WorkflowEngine.Next(state);
-        var done = Assert.IsType<Done>(next);
-        Assert.False(done.Success);
-        Assert.Contains("T1 failed 1", done.Outcome, StringComparison.Ordinal);
+        var stopped = Assert.IsType<Stopped>(next);
+        Assert.Equal("T1", stopped.Task);
+        Assert.Contains("T1 failed 1", stopped.Outcome, StringComparison.Ordinal);
     }
 
     [Fact]

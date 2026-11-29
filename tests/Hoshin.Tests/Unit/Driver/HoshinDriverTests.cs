@@ -101,6 +101,84 @@ public sealed class HoshinDriverTests
         Assert.Contains("task refused", transcript, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// F4 / REAL-RUN-1: a task that used up its attempts stopped the change for good; the stop read like a finished
+    /// change and nothing could restart the task. Now it waits on the engineer, and a retry gives it a fresh budget.
+    /// </summary>
+    [Fact]
+    public async Task Retry_RestartsATaskThatUsedUpItsAttempts_WithAFreshBudget()
+    {
+        using var project = DriverProject.Create();
+        var agent = new ScriptedAgent { SkipTestThroughAttempt = 4 };
+        HumanDecision? stopped = null;
+
+        var (finished, transcript) = await project.RunToEnd(agent, d =>
+        {
+            if (d.Allowed.Contains(DecisionKind.Retry))
+            {
+                Assert.True(stopped is null, $"T1 stopped again after the retry, so its budget was not fresh: {d.Summary}");
+                stopped = d;
+                return new RetryTask("T1");
+            }
+
+            return d.Allowed.Contains(DecisionKind.Accept) ? new Accept() : new Approve("");
+        });
+
+        Assert.True(finished.Success, $"{finished.Outcome}\n{transcript}");
+        Assert.NotNull(stopped);
+        Assert.Contains("T1 failed 3 attempts", stopped.Summary, StringComparison.Ordinal);
+        Assert.Contains(DecisionKind.Reopen, stopped.Allowed);
+        Assert.Equal(5, agent.Done.Count(r => r == Role.Implement));
+        Assert.Contains("T1 restarts", transcript, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// F7 / REAL-RUN-1: reopening and accepting the plan again after a failed attempt moved HEAD with hoshin's own
+    /// commits, and the head guard failed the next attempt as "HEAD moved outside the workflow". Now the accepted plan
+    /// restarts every unfinished task from the new HEAD, as attempt 1 of a fresh budget.
+    /// </summary>
+    [Fact]
+    public async Task Reopen_AfterAFailedAttempt_RestartsTheTaskFromTheNewHead()
+    {
+        using var project = DriverProject.Create();
+        var agent = new ScriptedAgent { SkipTestOnFirstAttempt = true };
+        var change = await project.Start();
+        var transcript = new System.Text.StringBuilder();
+        var turn = await project.Driver.NextAsync(change);
+        var reopened = false;
+        AgentWork? resumed = null;
+        for (var i = 0; i < 30 && turn is not Finished; i++)
+        {
+            transcript.AppendLine(turn.ToString());
+            switch (turn)
+            {
+                case AgentWork { Role: Role.Implement, Attempt: 2 } when !reopened:
+                    reopened = true;
+                    turn = await project.Driver.DecideAsync(change, new Reopen(WorkflowDocument.Plan), Engineer);
+                    break;
+                case AgentWork work:
+                    if (reopened && work.Role == Role.Implement)
+                    {
+                        resumed ??= work;
+                    }
+
+                    agent.Do(work);
+                    turn = await project.Driver.SubmitAsync(change, work.Id);
+                    break;
+                case HumanDecision d:
+                    turn = await project.Driver.DecideAsync(change, d.Allowed.Contains(DecisionKind.Accept) ? new Accept() : new Approve(""), Engineer);
+                    break;
+            }
+        }
+
+        var finished = Assert.IsType<Finished>(turn);
+        Assert.True(finished.Success, $"{finished.Outcome}\n{transcript}");
+        Assert.True(reopened, transcript.ToString());
+        Assert.NotNull(resumed);
+        Assert.Empty(resumed.Feedback);
+        Assert.DoesNotContain("HEAD moved", transcript.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Submit_IsRefused_ForWorkThatIsNoLongerCurrent()
     {

@@ -44,6 +44,7 @@ public static class HookInstructions
             Handoff h => $"{h.Message}. Tell the engineer in one sentence, then end your turn.",
             Done { Success: true } d => $"The change is done: {d.Outcome}. Tell the engineer in one sentence, then end your turn.",
             Done d => $"The run stopped: {d.Outcome}. Tell the engineer in one or two sentences, then end your turn.",
+            Stopped s => $"The build stopped: {s.Outcome}. Tell the engineer in one or two sentences that `{SkillCommand("retry", harness)} {s.Task}` gives {s.Task} a fresh budget, and `{SkillCommand("reopen", harness)} plan` corrects the plan first. Then end your turn.",
             _ => $"Step {step.Kind} is in progress. End your turn.",
         };
 

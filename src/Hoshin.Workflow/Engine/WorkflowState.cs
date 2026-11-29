@@ -47,6 +47,21 @@ public sealed record WorkflowState(
         return Ledger.WorkflowVerdicts.Where(v => v.Task == taskId).ToList();
     }
 
+    /// <summary>The task's latest restart, from the same ledger its verdicts come from.</summary>
+    public WorkflowRestart? RestartOf(WorkflowTask task)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        if (!string.IsNullOrWhiteSpace(task.Repo)
+            && RepoLedgers is not null
+            && RepoLedgers.TryGetValue(task.Repo, out var repoLedger)
+            && TaskAttempts.LatestRestart(repoLedger.WorkflowRestarts, task.Id) is { } restart)
+        {
+            return restart;
+        }
+
+        return TaskAttempts.LatestRestart(Ledger.WorkflowRestarts, task.Id);
+    }
+
     public string RepositoryPathFor(WorkflowTask task) =>
         RepositoryPathForRepo(task.Repo);
 

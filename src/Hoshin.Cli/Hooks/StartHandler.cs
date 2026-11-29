@@ -105,7 +105,7 @@ internal sealed class StartHandler(
         if (RequiresHumanInvocation(invoked, isFixAccept) && invocation.Source != SkillInvocationSource.User)
         {
             var cmd = FormatHumanOnlyCommand(invoked, isFixAccept, ev.Harness);
-            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
+            return EmitStartContext(ev, repo, $"Only the engineer can approve, decline, accept, reopen, retry, or reject a change. Ask the engineer to type `{cmd}`, then end your turn.", $"{invoked}: refused model-sourced invocation");
         }
 
         if (ev.IsAntigravity && ev.EventName == "PreInvocation")
@@ -160,14 +160,16 @@ internal sealed class StartHandler(
     }
 
     private static bool RequiresHumanInvocation(string invoked, bool isFixAccept) =>
-        invoked is "accept" or "decline" or "done" or "reject" or "reopen" || isFixAccept;
+        invoked is "accept" or "decline" or "done" or "reject" or "reopen" or "retry" || isFixAccept;
 
     private static string FormatHumanOnlyCommand(string invoked, bool isFixAccept, HookHarness harness) =>
         isFixAccept
             ? $"{HookInstructions.SkillCommand("fix", harness)} --accept"
             : invoked == "decline"
                 ? $"{HookInstructions.SkillCommand("decline", harness)} <reason>"
-                : HookInstructions.SkillCommand(invoked is "reject" or "reopen" ? invoked : "accept", harness);
+                : invoked == "retry"
+                    ? $"{HookInstructions.SkillCommand("retry", harness)} <task>"
+                    : HookInstructions.SkillCommand(invoked is "reject" or "reopen" ? invoked : "accept", harness);
 
     private static string? ExtractBuildInstructions(string invoked, string rawArgs) =>
         invoked == "build" && rawArgs.Length > 0 ? rawArgs : null;
@@ -205,6 +207,11 @@ internal sealed class StartHandler(
         if (invoked == "reopen")
         {
             return HandleReopen(ev, repo, state, args, rolesRoot);
+        }
+
+        if (invoked == "retry")
+        {
+            return HandleRetry(ev, repo, state, args, rolesRoot);
         }
 
         var disagreement = TurnState.FormatNewProgressDisagreement(repo, state, _fs);
@@ -255,6 +262,21 @@ internal sealed class StartHandler(
 
         var step = _advancer.Advance(repo, rolesRoot, ev.SessionId);
         return EmitStartContext(ev, repo, $"The {target.Value.ToWireName()} is reopened (`status: draft`), committed as {WorkflowEngine.Short(commit)}. Next step: {WorkflowEngine.Describe(step)}. Tell the engineer, then end your turn.", $"reopen: {target.Value.ToWireName()} {WorkflowEngine.Short(commit)}");
+    }
+
+    private (string? Output, string Decision) HandleRetry(NormalizedHookEvent ev, WorkflowRepo repo, WorkflowState state, string args, string? rolesRoot)
+    {
+        var taskId = StartChangeResolver.StripLeadingFlags(args).Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        var retried = _decisions.Retry(repo, state, taskId);
+        if (!retried.Applied)
+        {
+            ClearRunIfOwned(repo, ev);
+            return EmitStartContext(ev, repo, $"{retried.Summary} Tell the engineer, then end your turn.", "retry: refused");
+        }
+
+        var step = _advancer.Advance(repo, rolesRoot, ev.SessionId);
+        ClearRunIfOwnedOrDone(repo, ev, step);
+        return EmitStartContext(ev, repo, HookInstructions.For(step, ev.Harness, repo.ReadStep()?.DispatchNonce, prefix: retried.Summary + "\n\n"), $"retry: {step.Kind}");
     }
 
     private static WorkflowDocument? ParseReopenDocument(string args) =>
@@ -326,7 +348,7 @@ internal sealed class StartHandler(
 
     private void ClearRunIfOwnedOrDone(WorkflowRepo repo, NormalizedHookEvent ev, Step step)
     {
-        if (step is Done)
+        if (step is Done or Stopped)
         {
             TurnState.ClearTurnFiles(repo, _fs);
             TurnState.TryDelete(repo.RunMarkerPath, _fs);

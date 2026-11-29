@@ -286,6 +286,46 @@ public sealed class RejectReopenFixAcceptHookTests
         Assert.Contains("is closed: its intent was rejected.", ExtractContext(againOut));
     }
 
+    /// <summary>F4 / REAL-RUN-1: a task that used up its attempts waits on the engineer, whose retry restarts it.</summary>
+    [Fact]
+    public void RetryHook_IsTheEngineers_AndRestartsTheTaskThatUsedUpItsAttempts()
+    {
+        using var tmp = new TempDir("hoshin-retry-");
+        var (master, changeFolder) = CreateWorkspace(tmp, track: "full", withSpec: true, withPlan: true, acceptAll: true);
+        var orch = TestServices.CreateOrchestrator();
+        var repo = TestServices.FindRepo(master, changeFolder)!;
+        var task = TestServices.WorkflowStateReader.Read(repo)!.Plan.Tasks[0];
+        var head = TestServices.Git.CommitOf(master, "HEAD")!;
+        TestServices.Default.TaskRepoResolver.Resolve(repo, task).UpdateLedger(l => l with
+        {
+            Issued = [.. Enumerable.Range(1, 3).Select(i => new WorkflowIssued("T1", i, head, DateTimeOffset.UtcNow))],
+            Verdicts = [.. Enumerable.Range(1, 3).Select(i => new WorkflowVerdict("T1", i, head, false, "not observed", [$"fail {i}"], DateTimeOffset.UtcNow))],
+        });
+
+        var (modelOut, _) = orch.HandleStart(ModelStart(master, "s-retry", "retry", "T1"), null);
+        Assert.Contains("Only the engineer", ExtractContext(modelOut));
+
+        var (buildOut, _) = orch.HandleStart(UserStart(master, "s-retry", "build"), null);
+        Assert.Contains("`retry T1` gives it a fresh budget", ExtractContext(buildOut));
+
+        var (wrongOut, _) = orch.HandleStart(UserStart(master, "s-retry", "retry", "T2"), null);
+        Assert.Contains("Only a task that used up its attempts is retried", ExtractContext(wrongOut));
+
+        // A commit made by hand after T1 started: the retry adopts it, and says so.
+        TestGitFixture.Write(Path.Combine(master, "notes.txt"), "by hand\n");
+        TestGitFixture.Git(master, "add", "--", "notes.txt");
+        TestGitFixture.Git(master, "commit", "-q", "-m", "chore: note made by hand");
+        var handHead = TestServices.Git.CommitOf(master, "HEAD")!;
+
+        var (retryOut, _) = orch.HandleStart(UserStart(master, "s-retry", "retry", "T1"), null);
+        var retried = ExtractContext(retryOut);
+        Assert.Contains($"T1 restarts from {WorkflowEngine.Short(handHead)} as attempt 4, with 3 attempts.", retried);
+        Assert.Contains("It builds on 1 commit(s) made since its last start:", retried);
+        Assert.Contains("chore: note made by hand", retried);
+        var next = Assert.IsType<Implement>(WorkflowEngine.Next(TestServices.WorkflowStateReader.Read(repo)!));
+        Assert.Equal(4, next.Agent.Attempt);
+    }
+
     [Fact]
     public void ReopenHook_ReopensAcceptedIntent_RefusesDownstreamWithStateReasons_AndCascadesRegeneration()
     {

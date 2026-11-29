@@ -163,10 +163,10 @@ internal sealed class StopHandler(
                 TurnState.TryDelete(repo.RunMarkerPath, _fs);
                 return (_adapter.EmptyOutput(ev.Harness), $"allow: {step.Kind}");
 
-            case Done:
+            case Done or Stopped:
                 if (hasReport)
                 {
-                    return (_adapter.BlockStopOutput(ev.Harness, HookInstructions.For(step, ev.Harness, prefix: verdictReport)), "continue: report Done");
+                    return (_adapter.BlockStopOutput(ev.Harness, HookInstructions.For(step, ev.Harness, prefix: verdictReport)), $"continue: report {step.Kind}");
                 }
 
                 TurnState.ClearTurnFiles(repo, _fs);

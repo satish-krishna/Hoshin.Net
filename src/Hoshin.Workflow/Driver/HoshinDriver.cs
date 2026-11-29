@@ -115,6 +115,7 @@ public sealed class HoshinDriver(
             Decline d => _decisions.Decline(repo, state, d.Reason),
             Reject => _decisions.Reject(repo, state),
             Reopen r => _decisions.Reopen(repo, state, r.Document),
+            RetryTask t => _decisions.Retry(repo, state, t.Task),
             _ => throw new ArgumentOutOfRangeException(nameof(decision), decision, "Unknown decision."),
         };
         if (!outcome.Applied)

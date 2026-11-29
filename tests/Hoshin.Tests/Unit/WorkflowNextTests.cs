@@ -154,16 +154,27 @@ public sealed class WorkflowNextTests
     [Fact]
     public void Next_StopsWithDoneFalse_WhenRetryCapExceeded_ChecksFail_OrRejected()
     {
-        // Retry cap (MaxAttempts = 3)
+        // Retry cap (MaxAttempts = 3): the build stops on the engineer, not as a finished change (F4).
         var maxVerdicts = Enumerable.Range(1, WorkflowEngine.MaxAttempts)
             .Select(i => new WorkflowVerdict("T1", i, "head1", false, "not observed", [$"fail {i}"], DateTimeOffset.UtcNow))
             .ToList();
         var ledgerMax = LedgerStore.Empty() with { Verdicts = maxVerdicts };
 
-        var doneRetry = Assert.IsType<Done>(WorkflowEngine.Next(MakeState(ledger: ledgerMax)));
-        Assert.False(doneRetry.Success);
-        Assert.Contains("T1 failed 3 attempts", doneRetry.Outcome);
-        Assert.Contains("fail 3", doneRetry.Outcome);
+        var stopped = Assert.IsType<Stopped>(WorkflowEngine.Next(MakeState(ledger: ledgerMax)));
+        Assert.Equal("T1", stopped.Task);
+        Assert.Contains("T1 failed 3 attempts", stopped.Outcome);
+        Assert.Contains("fail 3", stopped.Outcome);
+        Assert.False(WorkflowEngine.HasOwner(stopped.Kind));
+
+        // A restart from attempt 4 gives T1 a fresh budget: attempt 4 is issued as new work, and two more failures don't stop it.
+        var restart = new WorkflowRestart("T1", 4, "head2", TaskRestarter.RetryReason, DateTimeOffset.UtcNow);
+        var restarted = ledgerMax with { Restarts = [restart] };
+        Assert.Equal(4, Assert.IsType<Implement>(WorkflowEngine.Next(MakeState(ledger: restarted))).Agent.Attempt);
+        var twoMore = restarted with
+        {
+            Verdicts = [.. maxVerdicts, new WorkflowVerdict("T1", 4, "head2", false, "not observed", ["fail 4"], DateTimeOffset.UtcNow), new WorkflowVerdict("T1", 5, "head2", false, "not observed", ["fail 5"], DateTimeOffset.UtcNow)],
+        };
+        Assert.Equal(6, Assert.IsType<Retry>(WorkflowEngine.Next(MakeState(ledger: twoMore))).Agent.Attempt);
 
         // Failed checks at HEAD
         var ledgerChecks = LedgerStore.Empty() with

@@ -33,7 +33,7 @@ public static class TurnMapper
             ReviewDocument r => ReviewWork(r, state, current, rolesRoot, feedback, happened),
             Implement i => TaskWork(i.Agent, [], state, current, feedback, happened),
             Retry r => TaskWork(r.Agent, r.Handoff, state, current, feedback, happened),
-            AwaitAccept or AwaitAcceptFix or NeedsApproval => new HumanDecision(DecisionSummary(step), DecisionApplier.Allowed(state), happened),
+            AwaitAccept or AwaitAcceptFix or NeedsApproval or Stopped => new HumanDecision(DecisionSummary(step), DecisionApplier.Allowed(state), happened),
             Done d => new Finished(d.Success, d.Outcome, happened),
             Handoff h => new Finished(false, h.Message, happened),
             _ => throw new InvalidOperationException($"The driver does not hand out {step.Kind}; it runs it."),
@@ -122,6 +122,7 @@ public static class TurnMapper
     {
         AwaitAccept a => $"The {a.Document.ToWireName()} is drafted and committed at {a.Path} ({WorkflowEngine.Short(a.Head)}). Accept it, reopen it, or reject the change.",
         AwaitAcceptFix f => $"The light-track fix documents are drafted and committed in {f.ChangeFolder} ({WorkflowEngine.Short(f.Head)}). Accept them or reject the fix.",
+        Stopped s => $"{s.Outcome}. Retry {s.Task} with a fresh budget, or reopen the plan to correct it.",
         NeedsApproval n => $"The change is built, checked and reviewed at {WorkflowEngine.Short(n.Head)}: {n.Reason}. Approve it to publish, or decline with a reason.",
         _ => WorkflowEngine.Describe(step),
     };

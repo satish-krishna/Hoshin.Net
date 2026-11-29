@@ -109,6 +109,7 @@ public enum StepKind
     Publish,
     Handoff,
     Done,
+    Stopped,
 }
 
 /// <summary>The single step <see cref="WorkflowEngine.Next"/> returns. Hosts switch on the concrete type.</summary>
@@ -180,6 +181,26 @@ public sealed record Done(bool Success, string Outcome) : Step
 {
     public override StepKind Kind => StepKind.Done;
 }
+
+/// <summary>
+/// The build waits on the engineer: <paramref name="Task"/> used up its attempts. Unlike <see cref="Done"/> the change is
+/// not finished; a retry, a reopened plan or an abandon moves it on.
+/// </summary>
+public sealed record Stopped(string Task, string Outcome) : Step
+{
+    public override StepKind Kind => StepKind.Stopped;
+}
+
+/// <summary>
+/// A task's attempts start again: verdicts before <paramref name="FromAttempt"/> no longer count against its budget, and
+/// the head guard measures from <paramref name="StartHead"/>. Written by an engineer's retry and by accepting a plan again.
+/// </summary>
+public sealed record WorkflowRestart(
+    string Task,
+    int FromAttempt,
+    string StartHead,
+    string Reason,
+    DateTimeOffset At);
 
 /// <summary>Where an attempt started, so failed attempts stay clean and retries have a known baseline.</summary>
 public sealed record WorkflowIssued(
