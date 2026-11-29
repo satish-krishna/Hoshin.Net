@@ -116,7 +116,7 @@ public sealed class TaskEvaluator(
         }
 
         var policy = _verdictPolicies.First(p => p.AppliesTo(task));
-        var verdict = policy.EvaluateAndCommit(new TaskEvaluationContext(
+        var verdict = EvaluateOrUndo(targetRepo, startHead, () => policy.EvaluateAndCommit(new TaskEvaluationContext(
             targetRepo,
             state,
             task,
@@ -126,7 +126,7 @@ public sealed class TaskEvaluator(
             _gitWorktrees,
             _gitCommitter,
             _runner,
-            now));
+            now)));
 
         if (!verdict.Passed)
         {
@@ -150,6 +150,24 @@ public sealed class TaskEvaluator(
         }
 
         return verdict;
+    }
+
+    /// <summary>
+    /// Runs a verdict policy. When hoshin itself fails inside it (a throw, not a failed verdict), the commits it made are
+    /// undone with a mixed reset to the attempt's start, so the work stays in the working tree, no verdict is recorded, and
+    /// the same attempt is judged again without reading hoshin's own commits as a HEAD move.
+    /// </summary>
+    private WorkflowVerdict EvaluateOrUndo(WorkflowRepo targetRepo, string startHead, Func<WorkflowVerdict> evaluate)
+    {
+        try
+        {
+            return evaluate();
+        }
+        catch (Exception) when (startHead.Length > 0)
+        {
+            _gitCommitter.ResetMixed(targetRepo.Root, startHead);
+            throw;
+        }
     }
 
     private WorkflowVerdict CommitBuildLogEntry(
@@ -186,7 +204,7 @@ public sealed class TaskEvaluator(
             return RecordVerdict(targetRepo, null, earlyFail, appendSyntheticRun: false);
         }
 
-        var verdict = PostBuildFixPolicy.EvaluateAndCommit(targetRepo, state, taskId, attempt, startHead, changed, _gitCommitter, now);
+        var verdict = EvaluateOrUndo(targetRepo, startHead, () => PostBuildFixPolicy.EvaluateAndCommit(targetRepo, state, taskId, attempt, startHead, changed, _gitCommitter, now));
         return RecordVerdict(targetRepo, null, verdict, appendSyntheticRun: false);
     }
 
