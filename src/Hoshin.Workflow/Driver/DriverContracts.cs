@@ -116,6 +116,7 @@ public enum DecisionKind
     Reject,
     Reopen,
     Retry,
+    Override,
 }
 
 /// <summary>A person's decision.</summary>
@@ -158,6 +159,15 @@ public sealed record Reopen(WorkflowDocument? Document = null) : Decision
 public sealed record RetryTask(string Task) : Decision
 {
     public override DecisionKind Kind => DecisionKind.Retry;
+}
+
+/// <summary>
+/// Logs a task that failed an attempt as done, with its work as it is and <paramref name="Reason"/> as a departure. The
+/// change's checks and review still gate it.
+/// </summary>
+public sealed record OverrideTask(string Task, string Reason) : Decision
+{
+    public override DecisionKind Kind => DecisionKind.Override;
 }
 
 /// <summary>Who made a decision, and through which channel; recorded with the approval.</summary>

@@ -34,6 +34,14 @@ internal static class WorkflowGate
                 : $"`retry` can only run when a task has used up its attempts. The next step is {WorkflowEngine.Describe(stopped)}.";
         }
 
+        if (normalized == "override")
+        {
+            var next = WorkflowEngine.Next(state);
+            return next is Stopped or Retry
+                ? null
+                : $"`override` can only run on a task that failed an attempt. The next step is {WorkflowEngine.Describe(next)}.";
+        }
+
         if (normalized == "decline")
         {
             var step = WorkflowEngine.Next(state);

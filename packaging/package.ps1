@@ -136,6 +136,10 @@ $skillMeta = @(
         Description = "Restarts a task that used up its attempts with a fresh budget from the current HEAD, when the engineer names the task."
     },
     @{
+        Name = "override"
+        Description = "Logs a task that failed an attempt as done with its work as it is and the engineer's reason as a departure; checks and review still gate the change."
+    },
+    @{
         Name = "setup"
         Description = "Sets up or updates a workspace, system home, policy areas, and workspace instructions."
     },
@@ -168,7 +172,7 @@ function Write-SkillWrappers {
         Copy-Item -Path (Join-Path $srcSkillDir "*") -Destination $refsDir -Recurse -Force
 
         # Emit one-line SKILL.md wrapper (YAML front matter is required by Claude Code / Antigravity skill loaders).
-        $userOnly = if ($name -in @("accept", "decline", "reopen", "retry", "done")) { "`ndisable-model-invocation: true" } else { "" }
+        $userOnly = if ($name -in @("accept", "decline", "reopen", "retry", "override", "done")) { "`ndisable-model-invocation: true" } else { "" }
         $wrapper = "---`nname: $name`ndescription: $desc$userOnly`n---`n`nRead ``references/procedure.md`` and follow it.`n"
         [System.IO.File]::WriteAllText((Join-Path $skillDir "SKILL.md"), $wrapper, [System.Text.UTF8Encoding]::new($false))
     }

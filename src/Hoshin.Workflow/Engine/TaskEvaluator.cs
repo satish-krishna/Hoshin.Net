@@ -162,16 +162,7 @@ public sealed class TaskEvaluator(
         var commits = string.IsNullOrEmpty(verdict.TestCommit)
             ? new[] { verdict.Head }
             : [verdict.TestCommit, verdict.Head];
-        var logPath = _buildLog.AppendEntry(masterRepo.ChangeFolder, targetRepo.RepoKey, task.Id, commits, BuildLogWriter.RedValueFor(task));
-        var logRel = Path.GetRelativePath(masterRepo.Root, logPath).Replace('\\', '/');
-        var logCommit = _gitCommitter.CommitPaths(
-            masterRepo.Root,
-            [logRel],
-            [$"docs({state.Plan.Scope}): log {task.Id} {state.Plan.Change}", "Generated-By: hoshin"]);
-        var sameRepo = string.Equals(masterRepo.Root, targetRepo.Root, StringComparison.OrdinalIgnoreCase);
-        return sameRepo && logCommit.Ok && !string.IsNullOrEmpty(logCommit.Sha)
-            ? verdict with { Head = logCommit.Sha }
-            : verdict;
+        return TaskLogCommit.Commit(_buildLog, _gitCommitter, masterRepo, targetRepo, state, task, verdict, commits, BuildLogWriter.RedValueFor(task));
     }
 
     private WorkflowVerdict EvaluateAndCommitFixTask(WorkflowRepo repo, WorkflowState state, string taskId, int attempt)

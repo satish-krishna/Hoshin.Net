@@ -220,7 +220,8 @@ public sealed record WorkflowVerdict(
     string Red,
     IReadOnlyList<string> Reasons,
     DateTimeOffset At,
-    string? TestCommit = null);
+    string? TestCommit = null,
+    string? Departure = null);
 
 public sealed record WorkflowCheckRun(
     string Head,

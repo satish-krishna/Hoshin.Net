@@ -23,6 +23,7 @@ public sealed class HookOrchestrator
         IPublisher publisher,
         IDocumentCommitter documentCommitter,
         TaskRestarter taskRestarter,
+        TaskOverrider taskOverrider,
         IFileSystem fileSystem,
         WorkflowStateReader stateReader,
         IWorkflowEventBridge eventBridge,
@@ -44,7 +45,7 @@ public sealed class HookOrchestrator
 
         var advancer = new StepAdvancer(taskEvaluator, checkRunner, publisher, fileSystem, stateReader, eventBridge);
         var submitter = new WorkSubmitter(documentCommitter, advancer);
-        var decisions = new DecisionApplier(approvals, documentCommitter, taskRestarter);
+        var decisions = new DecisionApplier(approvals, documentCommitter, taskRestarter, taskOverrider);
         _start = new StartHandler(adapter, runResolver, decisions, changeStarter, advancer, fileSystem, timeProvider);
         _result = new ResultHandler(adapter, runResolver, taskEvaluator, submitter, fileSystem, timeProvider);
         _stop = new StopHandler(adapter, runResolver, submitter, advancer, fileSystem, timeProvider);

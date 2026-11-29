@@ -30,7 +30,16 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
         string repoName,
         string taskId,
         IReadOnlyList<string> commits,
-        string red)
+        string red) => AppendEntry(changeFolder, repoName, taskId, commits, red, departure: null);
+
+    /// <summary>Appends <paramref name="taskId"/>'s entry, with <paramref name="departure"/> when the task departed from its plan.</summary>
+    public string AppendEntry(
+        string changeFolder,
+        string repoName,
+        string taskId,
+        IReadOnlyList<string> commits,
+        string red,
+        string? departure)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(changeFolder);
         ArgumentException.ThrowIfNullOrWhiteSpace(repoName);
@@ -51,7 +60,7 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
             return filePath;
         }
 
-        var entryBlock = FormatEntry(taskId, commits, red);
+        var entryBlock = FormatEntry(taskId, commits, red, departure);
         var sb = new StringBuilder(existing.TrimEnd());
         sb.Append("\n\n");
         sb.Append(entryBlock);
@@ -63,7 +72,7 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
     private static string InitialDocument(string repoName) =>
         $"```jsonc\n{{ \"layout\": 2 }}\n```\n\n# Build log: {repoName}\n";
 
-    private static string FormatEntry(string taskId, IReadOnlyList<string> commits, string red)
+    private static string FormatEntry(string taskId, IReadOnlyList<string> commits, string red, string? departure)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -71,6 +80,11 @@ public sealed partial class BuildLogWriter(IFileSystem fileSystem)
             ["commits"] = commits,
             ["red"] = red,
         };
+        if (departure is not null)
+        {
+            payload["departure"] = departure;
+        }
+
         var json = JsonSerializer.Serialize(payload, JsonOptions).Replace("\r\n", "\n", StringComparison.Ordinal);
         return $"### {taskId}\n\n```jsonc\n{json}\n```";
     }
