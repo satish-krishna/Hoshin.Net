@@ -42,26 +42,13 @@ public static class GuardStepEvaluator
             return "The change folder's documents (intent, spec, plan, change.jsonc) are not edited during a build.";
         }
 
-        // Red-phase enforcement: during Implement/Retry, deny production file edits until at least one test file
-        // has been created or modified in the working tree (post-build fix steps may touch tests and/or code).
-        if (step is { Kind: StepKind.Implement or StepKind.Retry, Task: not null, IsFix: false })
+        // A task with no test must not change tests: the verdict refuses the same thing (NoTestPolicy), so saying it at
+        // the write saves the attempt. The order of a task's writes is not checked here: the verdict's Red proves the test
+        // fails without the change, whatever order the files were written in (D13).
+        if (step is { Kind: StepKind.Implement or StepKind.Retry, Task: not null, IsFix: false, HasTest: false }
+            && WorkflowRepo.IsTestPath(Path.GetRelativePath(repo.Root, full).Replace('\\', '/'), step.TestPatterns, step.TaskTestFiles))
         {
-            var rel = Path.GetRelativePath(repo.Root, full).Replace('\\', '/');
-            var isTest = WorkflowRepo.IsTestPath(rel, step.TestPatterns, step.TaskTestFiles);
-            if (!step.HasTest)
-            {
-                if (isTest)
-                {
-                    return "A task with no test must not change test files.";
-                }
-
-                return null;
-            }
-
-            if (!isTest && !HasModifiedTestFileInWorkingTree(repo, step))
-            {
-                return $"Write the failing test for {step.Task} first; production files may only change after a test file has been written.";
-            }
+            return "A task with no test must not change test files.";
         }
 
         return null;
@@ -82,7 +69,4 @@ public static class GuardStepEvaluator
         return $"While the {label} is written only {rels} may change.";
     }
 
-    private static bool HasModifiedTestFileInWorkingTree(WorkflowRepo repo, CurrentStep step) =>
-        WorkingTreeSnapshot.GetChanges(repo)
-            .Any(c => WorkflowRepo.IsTestPath(c.Path, step.TestPatterns, step.TaskTestFiles));
 }

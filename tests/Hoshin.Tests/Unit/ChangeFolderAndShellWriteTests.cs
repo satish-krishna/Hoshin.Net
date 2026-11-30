@@ -72,7 +72,7 @@ public sealed class ChangeFolderAndShellWriteTests
     }
 
     [Fact]
-    public void Guard_DeniesChangeFolderEditsAndShellRedirectsDuringImplementRedPhase()
+    public void Guard_DeniesChangeFolderEditsDuringImplement_AndLeavesTheOrderOfWritesToTheVerdict()
     {
         var (tmp, repoDir, repo) = CreateStandardLayoutFixture();
         using var _ = tmp;
@@ -107,12 +107,13 @@ public sealed class ChangeFolderAndShellWriteTests
             return TestServices.EvaluateGuard(TestServices.HookAdapter.Parse(raw)).Reason;
         }
 
-        // Red-phase shell redirects and tee to production file must be denied before any test file exists.
-        Assert.NotNull(EvalShell("cat > src/prod.mjs <<'EOF'\nexport const a = 1;\nEOF"));
-        Assert.NotNull(EvalShell("echo 'x' | tee src/prod.mjs"));
-        Assert.NotNull(EvalShell("echo 'x' | tee -a src/prod.mjs"));
+        // The order of a task's writes is not checked (D13): a redirect or tee to a production file is allowed before any
+        // test exists, because the verdict's Red proves the test fails without the change whatever the order.
+        Assert.Null(EvalShell("cat > src/prod.mjs <<'EOF'\nexport const a = 1;\nEOF"));
+        Assert.Null(EvalShell("echo 'x' | tee src/prod.mjs"));
+        Assert.Null(EvalShell("echo 'x' | tee -a src/prod.mjs"));
 
-        // Redirect to a test file during red-phase IS allowed.
+        // A redirect to a test file is allowed.
         Assert.Null(EvalShell("cat > test/t1.test.mjs <<'EOF'\n// test\nEOF"));
 
         // Editing plan.md in the change folder during Implement must be denied (both Edit and redirect).

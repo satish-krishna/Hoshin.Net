@@ -94,7 +94,7 @@ public sealed class UnifiedHookRunResolutionTests
     }
 
     [Fact]
-    public void BuildInCopy_FromMaster_JudgesAndCommitsTask_AndGuardInProductRepoDeniesGitCommit()
+    public void BuildInCopy_FromMaster_JudgesAndCommitsTask_AndGuardInProductRepoDeniesGitPush()
     {
         using var tmp = new TempDir("hoshin-r02-build-");
         var (masterDir, apiDir, _) = CreateWorkspace(tmp.Path);
@@ -126,14 +126,14 @@ public sealed class UnifiedHookRunResolutionTests
         var startCtx = ExtractContext(startOut!);
         Assert.Contains("T1", startCtx, StringComparison.Ordinal);
 
-        // 2. Guard invoked from inside product repo `api` for the active session denies `git commit`.
+        // 2. Guard invoked from inside product repo `api` for the active session denies `git push`.
         var (_, guardReason) = TestServices.EvaluateGuard(TestServices.HookAdapter.Parse(JsonSerializer.Serialize(new
         {
             hook_event_name = "PreToolUse",
             session_id = session,
             cwd = apiDir,
             tool_name = "Bash",
-            tool_input = new { command = "git commit -m \"manual\"" },
+            tool_input = new { command = "git push origin HEAD" },
         })));
         Assert.NotNull(guardReason);
 

@@ -64,7 +64,7 @@ public sealed class GuardShellAndMcpToolTests
     }
 
     [Fact]
-    public void Guard_DuringActiveBuild_DeniesGitPushAndMutationsThroughPowerShellTool()
+    public void Guard_DuringActiveBuild_DeniesGitPushThroughPowerShellTool_AndLeavesHandCommitsToTheHeadGuard()
     {
         var (tmp, repoDir) = CreateActiveBuildFixture();
         using var _ = tmp;
@@ -72,8 +72,9 @@ public sealed class GuardShellAndMcpToolTests
         var pushDeny = EvalGuard(repoDir, "s-r09", "PowerShell", new { command = "git push origin HEAD:refs/heads/main" });
         Assert.NotNull(pushDeny);
 
-        var commitDeny = EvalGuard(repoDir, "s-r09", "PowerShell", new { command = "git commit -m \"feat(demo): hand commit\"" });
-        Assert.NotNull(commitDeny);
+        // A commit by hand moves HEAD, which the head guard fails at the verdict (D13), so the guard lets it through.
+        var commit = EvalGuard(repoDir, "s-r09", "PowerShell", new { command = "git commit -m \"feat(demo): hand commit\"" });
+        Assert.Null(commit);
     }
 
     [Theory]
