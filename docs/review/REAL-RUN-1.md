@@ -167,6 +167,8 @@ The two layers are not interchangeable. A reviewer reads a plan the way its writ
 
 **Built (PR 2 of (a)):** `PlanBaseCheck` runs at the drafting Stop (full track and light track) and refuses: a `creates` path on the base, an `updates` or `deletes` path not on it, a `test`/`compile` path argument that is neither on the base nor created by the task (F8's `tests/…` from the app folder), one the task deletes, and path classes that don't fit the kind (F6's shape: `no-test` with a test path). `docPatterns` joins `testPatterns` in `.hoshin.json`. `red record` runs at the root. Not built: rerunning the check at acceptance (an engineer's hand edit between draft and accept goes unchecked, by the grammar too, which was already so), and rehearsing the test command (item 3 above).
 
+**Built ((b), instructions only, engineer 2026-11-30):** the plan and fix procedures gain "Have the plan reviewed": a fresh subagent reviews the draft against four checks before the engineer sees it, at most two rounds, and the handover carries a review summary. No engine step or gate (approach B); on the driver's MAF host the plan agent will likely review its own plan. Run 2 reads the review summaries to judge how often the review finds real defects, which decides whether the enforced step (A) is worth building.
+
 ### D15: How the escape hatches work
 
 **Answer (engineer, 2026-11-29, each the recommended option):**

@@ -21,7 +21,7 @@ The plan is the defect the rest of the workflow keeps patching. In run 1, three 
 
 ## Design
 
-One new section, **"Have the plan reviewed"**, in both `skills/plan/procedure.md` and `skills/fix/procedure.md`, before each one's closing summary line. Every host reads the procedure: the packaged skill, the hooks (which hand the procedure to the author) and the driver (which loads `skills/<role>/procedure.md` as the role's instructions). The section is inline in each procedure, not in a separate prompt file, because the driver loads only `procedure.md`. It says:
+One new section, **"Have the plan reviewed"**, in both `skills/plan/procedure.md` and `skills/fix/procedure.md`, before each one's closing summary line. Every host reads the procedure: the packaged skill, which hook hosts load when the engineer invokes it, and the driver (which loads `skills/<role>/procedure.md` as the role's instructions). The section is inline in each procedure, not in a separate prompt file, because the driver loads only `procedure.md`. It says:
 
 1. When the draft is written, give it to a fresh reviewer that hasn't seen this conversation: a subagent, where the environment can start one. The reviewer gets the spec, the plan, and the review list below, and nothing of the author's reasoning. Where no second agent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the summary.
 2. **The review list** (the reviewer reports only what would make a task fail its verdict or prove nothing; style and wording are out of scope):
