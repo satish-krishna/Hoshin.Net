@@ -37,6 +37,11 @@ public static class GuardStepEvaluator
             return "The change's documents in .hoshin/, .agents/, .claude-plugin/, and .git/ are not edited during a build.";
         }
 
+        if (string.Equals(Path.GetRelativePath(repo.Root, full), Hoshin.Workflow.Workspace.MarkerConstants.FileName, PathComparison))
+        {
+            return $"The marker, {Hoshin.Workflow.Workspace.MarkerConstants.FileName}, is not edited during a build.";
+        }
+
         if (ProtectedPaths.IsInsideChangeFolder(full, step.ChangeFolder ?? repo.ChangeFolder))
         {
             return "The change folder's documents (intent, spec, plan, change.jsonc) are not edited during a build.";
