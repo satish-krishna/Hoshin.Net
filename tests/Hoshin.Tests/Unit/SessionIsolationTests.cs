@@ -99,14 +99,15 @@ public sealed class SessionIsolationTests
     }
 
     [Fact]
-    public void Guard_AllowsUnrelatedSessionUnrelatedAgentAndMissingSessionDuringRedPhase()
+    public void Guard_AllowsUnrelatedSessionUnrelatedAgentAndMissingSessionDuringABuild()
     {
         var (tmp, repoDir, repo) = CreateActiveBuildFixture("claude-a");
         using var cleanup = tmp;
 
         // Register session A's active subagent so step.AgentId is set.
         Assert.True(TestServices.WorkflowRunner.TryRegisterActiveSubagent(repo, "T1", 1, "agent-a1", out _));
-        var prodPath = Path.Combine(repoDir, "src", "math.mjs");
+        // The change folder is refused to the run's own agent during a build, so each case below tells the sessions apart.
+        var prodPath = Path.Combine(repo.ChangeFolder, "plan.md");
 
         // 1. Unrelated session B (even while step.AgentId is non-null!) must be allowed.
         var evSessionB = TestServices.HookAdapter.Parse(JsonSerializer.Serialize(new
@@ -141,7 +142,7 @@ public sealed class SessionIsolationTests
         }));
         Assert.Null(TestServices.EvaluateGuard(evMissingSession).Reason);
 
-        // 4. Session A's registered subagent (agent_id == agent-a1) IS denied during red phase!
+        // 4. Session A's registered subagent (agent_id == agent-a1) IS denied: the change folder is not edited during a build.
         var evRegisteredAgent = TestServices.HookAdapter.Parse(JsonSerializer.Serialize(new
         {
             hook_event_name = "PreToolUse",

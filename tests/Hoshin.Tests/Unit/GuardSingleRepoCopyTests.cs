@@ -91,7 +91,10 @@ public sealed class GuardSingleRepoCopyTests
         Assert.NotNull(Guard(b, "Write", new { file_path = Path.Combine(b.Master, ".git", "hoshin", "run.json"), content = "x" }));
         Assert.NotNull(Guard(b, "Bash", new { command = $"echo x > \"{Path.Combine(b.ChangeFolder, "plan.md")}\"" }));
         Assert.NotNull(Guard(b, "Bash", new { command = $"rm \"{Path.Combine(b.Master, ".git", "hoshin", "step.json")}\"" }));
-        Assert.NotNull(Guard(b, "Bash", new { command = $"cd \"{b.Copy}\" && git commit -m manual" }));
+        Assert.NotNull(Guard(b, "Bash", new { command = $"cd \"{b.Copy}\" && git push" }));
+
+        // A commit by hand is the head guard's to fail at the verdict (D13), not the guard's.
+        Assert.Null(Guard(b, "Bash", new { command = $"cd \"{b.Copy}\" && git commit -m manual" }));
     }
 
     private static void SeedAcceptedPlan(string copyRoot, string changeFolder, string changeName)

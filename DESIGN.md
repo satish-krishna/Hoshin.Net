@@ -167,7 +167,7 @@ Session ownership: while a non-stale `run.json` exists for any step that has an 
 
 ## 4. Two-Phase Red/Green Verification & Commits
 
-During `Implement` and `Retry`, agents edit only the working tree. `hoshin guard` blocks manual `git add`/`git commit`/`git push` and blocks production-file edits until at least one test file exists in the working tree. When the subagent completes, `WorkflowRunner.EvaluateAndCommitTask` verifies and commits atomically:
+During `Implement` and `Retry`, agents edit the working tree and the library commits. The guard keeps only what nothing later catches, plus the verdict's own checks run earlier, so they cost no attempt (D13, as cut in real run 1's 4b): it refuses `git push` and GitHub writes, writes into `.git/` (which `git status`, and so the verdict, never sees), writes to hoshin's state, the change folder and the protected folders, and test changes in a task with no test. It does not refuse git run by hand (a commit or reset moves HEAD, which `WorkflowHeadGuard` fails at the verdict), and it does not check the order of writes: the verdict's Red proves the test fails without the change, whatever order the files were written in. When the subagent completes, `WorkflowRunner.EvaluateAndCommitTask` verifies and commits atomically:
 
 ```mermaid
 sequenceDiagram
@@ -177,16 +177,11 @@ sequenceDiagram
     participant WT as Cached Detached Worktree
     participant Git as Repo HEAD & Ledger
 
-    Agent->>Guard: Edit production file (before test exists)
-    Guard-->>Agent: Deny (write failing test first)
-
-    Agent->>Guard: Write test file
-    Guard-->>Agent: Allow
-    Agent->>Guard: Edit production file
+    Agent->>Guard: Write test file, edit production file (any order)
     Guard-->>Agent: Allow
 
-    Agent->>Guard: git commit (attempted by hand)
-    Guard-->>Agent: Deny (library owns commits)
+    Agent->>Guard: Write into .git/ or push
+    Guard-->>Agent: Deny (nothing later would catch it)
 
     Agent-->>Runner: Subagent finishes (working tree dirty)
     Runner->>Runner: Partition changed files (testFiles vs prodFiles)

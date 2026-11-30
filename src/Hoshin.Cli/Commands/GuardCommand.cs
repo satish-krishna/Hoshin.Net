@@ -54,6 +54,10 @@ public sealed class GuardCommand(
         GitPrefix + @"(add|commit|push|reset|checkout|restore|stash|rm|mv|rebase|cherry-pick|merge|am|apply)\b",
         RegexOptions.Compiled);
 
+    private static readonly Regex GitFolder = new(
+        @"(^|[\\/\s'""=])\.git[\\/]",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex ProtectedRunDirs = new(
         @"(^|[\\/\s'""=])(\.hoshin[\\/]|\.git[\\/]|\.agents[\\/]|\.claude-plugin[\\/])",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -199,14 +203,9 @@ public sealed class GuardCommand(
         if (ev.IsShellTool)
         {
             var command = GuardShellNormalizer.Normalize(ev.CommandLine ?? "");
-            if (ActiveRunGitMutation.IsMatch(command))
+            if (GitFolder.IsMatch(command) && Writes.IsMatch(command))
             {
-                return "Edit only the working tree during a build; do not run git add, commit, reset, or push by hand—the workflow commits verified test and implementation steps for you.";
-            }
-
-            if (ProtectedRunDirs.IsMatch(command) && Writes.IsMatch(command))
-            {
-                return "The change's documents in .hoshin/, .agents/, .claude-plugin/, and .git/ are not edited during a build.";
+                return "The git folder (.git/) is not changed during a build: git status never shows it, so nothing after this would catch it.";
             }
 
             foreach (var target in ShellWriteTargets.Extract(command))

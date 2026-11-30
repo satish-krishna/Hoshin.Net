@@ -190,23 +190,23 @@ public sealed class DualHarnessHookIntegrationTests
         Assert.Contains("build task T1, attempt 1", startCtx);
         Assert.Contains("# Implement one task, test first", startCtx);
 
-        // 2. Guard denies premature prod edit before test file exists.
-        var (_, denyProd, _) = RunFixture(toy.RepoDir, "guard", "claude-code", "PreToolUse-Edit", o =>
+        // 2. Guard allows a production edit before the test: the order of writes is the verdict's Red to judge (D13).
+        var (_, allowProd, _) = RunFixture(toy.RepoDir, "guard", "claude-code", "PreToolUse-Edit", o =>
         {
             o["cwd"] = toy.RepoDir;
             o["session_id"] = "claude-s1";
             o["tool_input"]!["file_path"] = Path.Combine(toy.RepoDir, "src", "greet.mjs");
         });
-        Assert.Equal("deny", JsonDocument.Parse(denyProd).RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
+        Assert.Equal("", allowProd);
 
-        // 3. Guard denies manual `git commit` during active build.
-        var (_, denyCommit, _) = RunFixture(toy.RepoDir, "guard", "claude-code", "PreToolUse-Bash", o =>
+        // 3. Guard denies `git push` during active build.
+        var (_, denyPush, _) = RunFixture(toy.RepoDir, "guard", "claude-code", "PreToolUse-Bash", o =>
         {
             o["cwd"] = toy.RepoDir;
             o["session_id"] = "claude-s1";
-            o["tool_input"]!["command"] = "git commit -m 'test(greet): manual'";
+            o["tool_input"]!["command"] = "git push origin HEAD";
         });
-        Assert.Equal("deny", JsonDocument.Parse(denyCommit).RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
+        Assert.Equal("deny", JsonDocument.Parse(denyPush).RootElement.GetProperty("hookSpecificOutput").GetProperty("permissionDecision").GetString());
 
         // 4. Guard allows writing the test file.
         var (_, allowTest, _) = RunFixture(toy.RepoDir, "guard", "claude-code", "PreToolUse-Write", o =>
@@ -479,8 +479,8 @@ public sealed class DualHarnessHookIntegrationTests
             });
             Assert.Equal("{}", yieldOut);
 
-            // Subagent PreToolUse guard denies premature prod edit and manual git commit.
-            var (_, subDenyProd, _) = RunFixture(toy.RepoDir, "guard", "antigravity", "PreToolUse-replace_file_content", o =>
+            // Subagent PreToolUse guard allows a production edit before the test (D13) and denies git push.
+            var (_, subAllowProd, _) = RunFixture(toy.RepoDir, "guard", "antigravity", "PreToolUse-replace_file_content", o =>
             {
                 o["conversationId"] = $"agy-sub-{task}";
                 o["cwd"] = toy.RepoDir;
@@ -488,7 +488,7 @@ public sealed class DualHarnessHookIntegrationTests
                 o["toolCall"]!["id"] = $"e-{task}";
                 o["toolCall"]!["args"]!["TargetFile"] = Path.Combine(toy.RepoDir, "src", "greet.mjs");
             });
-            Assert.Equal("deny", JsonDocument.Parse(subDenyProd).RootElement.GetProperty("decision").GetString());
+            Assert.Equal("allow", JsonDocument.Parse(subAllowProd).RootElement.GetProperty("decision").GetString());
 
             var (_, subDenyCommit, _) = RunFixture(toy.RepoDir, "guard", "antigravity", "PreToolUse-run_command", o =>
             {
@@ -496,7 +496,7 @@ public sealed class DualHarnessHookIntegrationTests
                 o["cwd"] = toy.RepoDir;
                 o["workspacePaths"] = new JsonArray(toy.RepoDir);
                 o["toolCall"]!["id"] = $"c-{task}";
-                o["toolCall"]!["args"]!["CommandLine"] = "git commit -m 'manual'";
+                o["toolCall"]!["args"]!["CommandLine"] = "git push origin HEAD";
             });
             Assert.Equal("deny", JsonDocument.Parse(subDenyCommit).RootElement.GetProperty("decision").GetString());
 
