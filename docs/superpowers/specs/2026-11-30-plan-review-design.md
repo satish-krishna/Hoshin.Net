@@ -1,6 +1,6 @@
 # Plan review before acceptance (design)
 
-Status: draft for the engineer's approval. Item (b) of real run 1's order (D14, "Second layer", in `docs/review/REAL-RUN-1.md`).
+Status: approved by the engineer, with the review placed in the skill procedures. Item (b) of real run 1's order (D14, "Second layer", in `docs/review/REAL-RUN-1.md`).
 
 ## Intent and why
 
@@ -10,6 +10,8 @@ The plan is the defect the rest of the workflow keeps patching. In run 1, three 
 
 - **Scope:** the plan, on both tracks. On the light track, the reviewer reads the spec and the plan the fix skill wrote, before `fix --accept`. Run 1's plan defects were all light-track plans, so the full track alone would have missed every one. The spec is not reviewed against the intent.
 - **Approach: instructions only (B).** No engine step and no acceptance gate. The author is told to have the plan reviewed before ending its turn.
+- **Placement: in the skill.** The plan and fix procedures (`skills/plan/procedure.md`, `skills/fix/procedure.md`) tell the author to dispatch a fresh subagent that reviews the draft, the way superpowers' writing-plans skill has its plan reviewed. The reviewer is a self-review in a clean context, not an independent judge. On the driver's Microsoft Agent Framework host, which has no way to start a second agent, the same agent will likely do the review itself; the engineer accepts that for now.
+- **Purpose:** measure how often the review finds real defects before weighing another agentic step (A).
 
 ## Approaches considered
 
@@ -19,7 +21,7 @@ The plan is the defect the rest of the workflow keeps patching. In run 1, three 
 
 ## Design
 
-One new section, **"Before you end your turn: have the plan reviewed"**, written once in `WorkflowBriefs` and appended to both `WorkflowBriefs.Plan` and `WorkflowBriefs.Fix`. It says:
+One new section, **"Have the plan reviewed"**, in both `skills/plan/procedure.md` and `skills/fix/procedure.md`, before each one's closing summary line. Every host reads the procedure: the packaged skill, the hooks (which hand the procedure to the author) and the driver (which loads `skills/<role>/procedure.md` as the role's instructions). The section is inline in each procedure, not in a separate prompt file, because the driver loads only `procedure.md`. It says:
 
 1. When the draft is written, give it to a fresh reviewer that hasn't seen this conversation: a subagent, where the environment can start one. The reviewer gets the spec, the plan, and the review list below, and nothing of the author's reasoning. Where no second agent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the summary.
 2. **The review list** (the reviewer reports only what would make a task fail its verdict or prove nothing; style and wording are out of scope):
@@ -33,13 +35,13 @@ One new section, **"Before you end your turn: have the plan reviewed"**, written
 
 The mechanical check still runs when the turn ends, after the review. If it refuses the draft, the author fixes what it names; that fix isn't reviewed again unless it changes a task's `kind`, `test`, or paths.
 
-The plan skill's procedure (`skills/plan/procedure.md`) and the fix skill's procedure (`skills/fix/procedure.md`) each get one line pointing at the brief's review section. Their closing "let the engineer know it is ready for review" line gains "with the review summary". The procedures stay free of harness tool names, as the skill lint requires.
+Each procedure's closing line (the plan's "let the engineer know it is ready for review", the fix's short summary for the engineer) gains "with the review summary". The procedures stay free of harness tool names, as the skill lint requires: "dispatch a fresh subagent" is allowed, `Agent` and `invoke_subagent` are not. `WorkflowBriefs` is unchanged.
 
 ## Non-goals
 
 - Enforcing the review, or recording it in the ledger or a committed file. A file the author writes in the change folder would show up as an unrecorded document change on the light track (fix row 3).
 - Reviewing the spec against the intent.
-- Any engine, step, driver-contract or packaging change beyond the brief and procedure text.
+- Any engine, brief, step, driver-contract or packaging change beyond the procedure text.
 
 ## Anti-goals
 
@@ -48,8 +50,8 @@ The plan skill's procedure (`skills/plan/procedure.md`) and the fix skill's proc
 
 ## Left to the builder
 
-- The exact wording of the brief section, within the points above.
-- Tests: the brief tests assert that `WorkflowBriefs.Plan` and `WorkflowBriefs.Fix` both carry the review section and its four checks. The skill lint and packaging tests pass with the procedure edits.
+- The exact wording of the section, within the points above.
+- Tests: a test asserts both procedures carry the same review section, word for word, with its four checks, so the two copies can't drift. The skill lint and packaging tests pass with the procedure edits.
 
 ## How run 2 judges it
 
