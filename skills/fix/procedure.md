@@ -25,14 +25,14 @@ If the requested change violates any of these rules—or surfaces an open produc
 Before you hand the draft over, have the plan reviewed by a reviewer that has not seen this conversation.
 
 1. Dispatch a fresh subagent as the reviewer. Give it the specification, the plan, and the review list below, and nothing of your own reasoning. Wait for the reviewer's report before you do anything else; do not end your turn while it runs. Where no subagent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the review summary.
-2. The reviewer reports only what would make a task fail its verdict or prove nothing. Style, wording, and alternative designs are out of scope. The review list:
+2. The reviewer reports only what would make a task fail its verdict or prove nothing, or leave a scenario uncovered. Style, wording, and alternative designs are out of scope. The review list:
    - **The test proves the scenario:** each `red-green` or `test-only` task's test fails before the change and passes after it, for the reason the covered scenario states. A test that would already pass, or that passes for an unrelated reason, proves nothing.
    - **Red is observable as the kind says:** a `red-green` task's test fails on the base branch with only that task's test files added. A `test-only` task changes only tests. A `no-test` or `docs` task has no testable behavior. A task that changes a test together with a non-test file whose effect no test can show (such as a comment in CI configuration) is split in two.
    - **The test command runs:** it is in the task's `test` field, not only in the prose; its paths are from the repository's root; it runs only that task's tests; and any filter in it matches at least one test.
-   - **Coverage:** every scenario in the specification is covered by exactly one task.
-   - Each finding is marked `high` (the task would fail its verdict or prove nothing) or `low` (anything else worth saying).
-3. Fix every `high` finding in the plan, then have the changed tasks reviewed again. Stop after two review rounds and leave whatever is still open for the engineer.
-4. If the plan's checks refuse the draft after the review, fix what they name. Have it reviewed again only if the fix changes a task's `kind`, `test`, or paths.
+   - **Coverage:** every scenario in the specification is covered by exactly one task; a task that only supports a scenario does not cover it.
+   - Each finding is marked `high` (a task would fail its verdict or prove nothing, or a scenario has no covering task) or `low` (anything else worth saying).
+3. Fix every `high` finding in the documents you are writing, then have the changed tasks reviewed again. A finding that needs a change to a document you may not change stays open for the engineer. Stop after two review rounds and leave whatever is still open for the engineer.
+4. If, when you end your turn, the draft is refused with a list of problems, fix what the list names. Have it reviewed again only if the fix changes a task's `kind`, `test`, or paths.
 
 The review summary is a few lines: who reviewed the plan (a fresh subagent, or you), what the review found, what changed because of it, and any `high` finding still open after two review rounds.
 

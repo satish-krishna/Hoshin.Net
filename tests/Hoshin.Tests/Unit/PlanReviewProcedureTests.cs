@@ -35,6 +35,34 @@ public sealed class PlanReviewProcedureTests
         Assert.Contains("Wait for the reviewer's report before you do anything else; do not end your turn while it runs.", section, StringComparison.Ordinal);
     }
 
+    // The refusal reaches the author as "cannot be committed yet:" (hooks) or "not accepted:" (driver), never as "the
+    // plan's checks", which reads like the review list itself.
+    [Fact]
+    public void ReviewSection_NamesTheRefusalAsTheAuthorSeesIt()
+    {
+        var section = Section(Read("plan"), "Have the plan reviewed");
+        Assert.DoesNotContain("the plan's checks", section, StringComparison.Ordinal);
+        Assert.Contains("refused with a list of problems", section, StringComparison.Ordinal);
+    }
+
+    // A scenario with no covering task neither fails a verdict nor proves nothing, so the severity rule must name it.
+    [Fact]
+    public void ReviewSection_GradesAnUncoveredScenarioHigh()
+    {
+        var section = Section(Read("plan"), "Have the plan reviewed");
+        Assert.Contains("or a scenario has no covering task", section, StringComparison.Ordinal);
+        Assert.Contains("a task that only supports a scenario does not cover it", section, StringComparison.Ordinal);
+    }
+
+    // On the full track only the plan is the author's to change; on the light track the spec is too.
+    [Fact]
+    public void ReviewSection_FixesFindingsInTheDocumentsBeingWritten()
+    {
+        var section = Section(Read("plan"), "Have the plan reviewed");
+        Assert.Contains("Fix every `high` finding in the documents you are writing", section, StringComparison.Ordinal);
+        Assert.Contains("a document you may not change stays open for the engineer", section, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("plan")]
     [InlineData("fix")]
