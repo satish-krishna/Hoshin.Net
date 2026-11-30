@@ -1,0 +1,68 @@
+using Xunit;
+
+namespace Hoshin.Tests.Unit;
+
+/// <summary>
+/// The plan and fix skills have the drafted plan reviewed by a fresh subagent before handing it over (D14, second layer).
+/// The section lives in both procedures, word for word, because the driver loads only <c>procedure.md</c> per role.
+/// </summary>
+public sealed class PlanReviewProcedureTests
+{
+    private static readonly string RepoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+
+    [Fact]
+    public void PlanAndFix_CarryTheSameReviewSection()
+    {
+        var plan = Section(Read("plan"), "Have the plan reviewed");
+        var fix = Section(Read("fix"), "Have the plan reviewed");
+        Assert.Equal(plan, fix);
+        Assert.Contains("fresh subagent", plan, StringComparison.Ordinal);
+        Assert.Contains("**The test proves the scenario:**", plan, StringComparison.Ordinal);
+        Assert.Contains("**Red is observable as the kind says:**", plan, StringComparison.Ordinal);
+        Assert.Contains("**The test command runs:**", plan, StringComparison.Ordinal);
+        Assert.Contains("**Coverage:**", plan, StringComparison.Ordinal);
+        Assert.Contains("`high`", plan, StringComparison.Ordinal);
+        Assert.Contains("`low`", plan, StringComparison.Ordinal);
+        Assert.Contains("two review rounds", plan, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("plan")]
+    [InlineData("fix")]
+    public void Procedure_HandsOverAfterTheReview_WithTheReviewSummary(string role)
+    {
+        var text = Read(role);
+        var review = text.IndexOf("\n## Have the plan reviewed\n", StringComparison.Ordinal);
+        var handover = text.IndexOf("\n## Handing over\n", StringComparison.Ordinal);
+        Assert.True(review > 0, "review section missing");
+        Assert.True(handover > review, "Handing over must come after the review section");
+        Assert.Contains("with the review summary", Section(text, "Handing over"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FixProcedure_NoLongerHandsOverInsideDraftingGuidance()
+    {
+        Assert.DoesNotContain("3. Present a short summary", Read("fix"), StringComparison.Ordinal);
+    }
+
+    private static string Read(string role) =>
+        File.ReadAllText(Path.Combine(RepoRoot, "skills", role, "procedure.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private static string Section(string text, string heading)
+    {
+        var lines = text.Split('\n');
+        var start = Array.IndexOf(lines, $"## {heading}");
+        if (start < 0)
+        {
+            Assert.Fail($"Heading '## {heading}' not found.");
+        }
+
+        var end = start + 1;
+        while (end < lines.Length && !lines[end].StartsWith("## ", StringComparison.Ordinal))
+        {
+            end++;
+        }
+
+        return string.Join('\n', lines[start..end]);
+    }
+}

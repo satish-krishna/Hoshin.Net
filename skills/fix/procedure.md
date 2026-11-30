@@ -19,4 +19,23 @@ If the requested change violates any of these rules—or surfaces an open produc
    - **Intent:** State the bug or small enhancement, expected outcome, constraints, and key decisions in plain terms.
    - **Spec:** Provide focused Gherkin rules and concrete scenarios covering the reproduction case and any edge cases.
    - **Plan:** Define one to three ordered, test-first tasks with exact scenario coverage and focused single-task test commands. For a bug fix, the first test must reproduce the failure before production code changes. Give every task its `kind` (`red-green`, `test-only` for a change to tests only, `no-test`, or `docs`), its paths from the repository's root in `creates`, `updates` and `deletes`, and, for `red-green` and `test-only`, its test command in the `test` field rather than only in the prose. A task that mixes a test change with a change Red can't see (a CI comment, a document) is split: the test change in one task, the rest in a `no-test` or `docs` task.
-3. Present a short summary of the root cause, scenarios, and planned tasks so the engineer can review and accept before building.
+
+## Have the plan reviewed
+
+Before you hand the draft over, have the plan reviewed by a reviewer that has not seen this conversation.
+
+1. Dispatch a fresh subagent as the reviewer. Give it the specification, the plan, and the review list below, and nothing of your own reasoning. Where no subagent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the review summary.
+2. The reviewer reports only what would make a task fail its verdict or prove nothing. Style, wording, and alternative designs are out of scope. The review list:
+   - **The test proves the scenario:** each `red-green` or `test-only` task's test fails before the change and passes after it, for the reason the covered scenario states. A test that would already pass, or that passes for an unrelated reason, proves nothing.
+   - **Red is observable as the kind says:** a `red-green` task's test fails on the base branch with only that task's test files added. A `test-only` task changes only tests. A `no-test` or `docs` task has no testable behavior. A task that changes a test together with a non-test file whose effect no test can show (such as a comment in CI configuration) is split in two.
+   - **The test command runs:** it is in the task's `test` field, not only in the prose; its paths are from the repository's root; it runs only that task's tests; and any filter in it matches at least one test.
+   - **Coverage:** every scenario in the specification is covered by exactly one task.
+   - Each finding is marked `high` (the task would fail its verdict or prove nothing) or `low` (anything else worth saying).
+3. Fix every `high` finding in the plan, then have the changed tasks reviewed again. Stop after two review rounds and leave whatever is still open for the engineer.
+4. If the plan's checks refuse the draft after the review, fix what they name. Have it reviewed again only if the fix changes a task's `kind`, `test`, or paths.
+
+The review summary is a few lines: who reviewed the plan (a fresh subagent, or you), what the review found, what changed because of it, and any `high` finding still open after two review rounds.
+
+## Handing over
+
+Present a short summary of the root cause, scenarios, and planned tasks, with the review summary, so the engineer can review and accept before building.
