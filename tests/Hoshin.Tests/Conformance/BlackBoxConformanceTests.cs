@@ -11,6 +11,13 @@ namespace Hoshin.Tests.Conformance;
 public abstract class BlackBoxConformanceTestsBase
 {
     private const int ShardCount = 4;
+
+    /// <summary>
+    /// A hang detector, not a speed gate: a suite that hangs runs forever, one that is slow does not. On CI the slowest
+    /// suite takes under 4 minutes (state.test.mjs, Windows); on a loaded developer machine single suites took 9 to 10
+    /// minutes, so 10 failed slow runs as if they had hung (real run 1). 20 leaves twice the slowest local run seen.
+    /// </summary>
+    private static readonly TimeSpan SuiteTimeout = TimeSpan.FromMinutes(20);
     private static readonly string ProjectRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
     private static readonly string BlackBoxDir = Path.Combine(ProjectRoot, "BlackBox");
     private static readonly string HoshinDll = Path.Combine(AppContext.BaseDirectory, "hoshin.dll");
@@ -51,7 +58,7 @@ public abstract class BlackBoxConformanceTestsBase
             WorkingDirectory: BlackBoxDir,
             Argv: ["node", "--test", suitePath],
             ExtraEnvironment: env,
-            Timeout: TimeSpan.FromMinutes(10)));
+            Timeout: SuiteTimeout));
 
         Assert.True(
             result.Started && !result.TimedOut && result.ExitCode == 0,
