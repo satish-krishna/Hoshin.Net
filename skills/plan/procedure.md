@@ -26,7 +26,7 @@ You are translating an accepted specification into small, ordered, test-first en
 
 Before you hand the draft over, have the plan reviewed by a reviewer that has not seen this conversation.
 
-1. Dispatch a fresh subagent as the reviewer. Give it the specification, the plan, and the review list below, and nothing of your own reasoning. Where no subagent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the review summary.
+1. Dispatch a fresh subagent as the reviewer. Give it the specification, the plan, and the review list below, and nothing of your own reasoning. Wait for the reviewer's report before you do anything else; do not end your turn while it runs. Where no subagent can be started, review the plan yourself against the same list, as if someone else had written it, and say so in the review summary.
 2. The reviewer reports only what would make a task fail its verdict or prove nothing. Style, wording, and alternative designs are out of scope. The review list:
    - **The test proves the scenario:** each `red-green` or `test-only` task's test fails before the change and passes after it, for the reason the covered scenario states. A test that would already pass, or that passes for an unrelated reason, proves nothing.
    - **Red is observable as the kind says:** a `red-green` task's test fails on the base branch with only that task's test files added. A `test-only` task changes only tests. A `no-test` or `docs` task has no testable behavior. A task that changes a test together with a non-test file whose effect no test can show (such as a comment in CI configuration) is split in two.

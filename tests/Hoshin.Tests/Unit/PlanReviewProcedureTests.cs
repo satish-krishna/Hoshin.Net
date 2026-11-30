@@ -26,6 +26,15 @@ public sealed class PlanReviewProcedureTests
         Assert.Contains("two review rounds", plan, StringComparison.Ordinal);
     }
 
+    // The Stop hook waits only for a build subagent; a reviewer left running in the background while the author ends its
+    // turn would let the unreviewed draft be committed.
+    [Fact]
+    public void ReviewSection_TellsTheAuthorToWaitForTheReviewer()
+    {
+        var section = Section(Read("plan"), "Have the plan reviewed");
+        Assert.Contains("Wait for the reviewer's report before you do anything else; do not end your turn while it runs.", section, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("plan")]
     [InlineData("fix")]

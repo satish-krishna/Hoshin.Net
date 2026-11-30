@@ -16,7 +16,7 @@ The plan is the defect the rest of the workflow keeps patching. In run 1, three 
 ## Approaches considered
 
 - **A. A workflow step.** The engine issues "review the plan" before "await acceptance" whenever the draft at HEAD has no review. Enforced in every host. Costs a new step kind, hook text, a driver role and light-track wiring, a project of a few PRs.
-- **B. Instructions only (picked).** The plan and fix briefs tell the author to get a fresh review before ending its turn. Cheap, and it reaches the hooks and the driver because both hand the author the same brief. Nothing enforces it: an author can skip it, and an author with no way to start a second agent reviews its own plan. The engineer chose it knowing that, as the cheap way to learn in run 2 whether a reviewer catches real plan defects before building A.
+- **B. Instructions only (picked).** The plan and fix skills tell the author to get a fresh review before ending its turn. Cheap, and it reaches every host that loads the skill's procedure: the packaged skill on hook hosts and the driver's role instructions. Nothing enforces it: an author can skip it, and an author with no way to start a second agent reviews its own plan. The engineer chose it knowing that, as the cheap way to learn in run 2 whether a reviewer catches real plan defects before building A.
 - **C. A gate without a step.** `accept` is refused until a review exists for the draft's commit. Enforced, but found out only at acceptance, and the engine still can't tell the host what to run.
 
 ## Design
