@@ -61,7 +61,8 @@ A change is one statechart entity. Each track is its own definition and entity t
 | `attempt`, `maxAttempts` | The current task's attempt count and its cap |
 | `branch`, `base` | The change's branch and its base |
 | `accepted.intent`, `accepted.spec`, `accepted.plan` | The commit at which each document was accepted |
-| `tasks` | Task ids, order and status summary, for the build workflow and the Workbench |
+| `tasks` | Task ids, order and status summary, for the build loop and the Workbench |
+| `taskIndex` | The task the build loop is on |
 | `run` | The Kata run the current state has requested: correlation key, step, repository and brief, until its `kata.done` arrives |
 
 ### States
@@ -102,32 +103,37 @@ stateDiagram-v2
 
 This is the full track (`hoshin-full`). The light track (`hoshin-light`) is a second definition that starts at one drafting state for the combined intent, spec and plan, one decision state that accepts all three, then the same build half. Every drift event (`*.changedAfterAccept`) routes to the decision state of the document that changed; only one is drawn above. `review.high` stops the change, and the engineer's `build` event with instructions sends it back to `build`, as `/hoshin:build <instructions>` does today.
 
-The attempt counter advances when a failed task is retried inside the build workflow, and resets when `build` is entered from `stopped`, `planDecision` or `buildStuck`. That reset is the fix for REAL-RUN-1 F7.
+The attempt counter advances when a failed task is retried inside the build loop, and resets when `build` is entered from `stopped`, `planDecision` or `buildStuck`. That reset is the fix for REAL-RUN-1 F7.
 
 ### Three kinds of step
 
 - **Kata step.** A state that records a run request in the entity's `run` field and waits for `kata.done` with that correlation key. The Workbench starts one agent session with one work skill, the request's brief and a run-spec holding that step's deny list. The outcome is the Kata run's exit and diff; the judge step that follows decides what it means.
 - **Judge step.** A deterministic C# step from Hoshin's library, a `SchemaStep<TInput, TOutput>` constructed through DI (ADR-0026). It validates and commits a document, observes Red or Green, runs checks, or publishes, then emits a named outcome event for the chart to route on (ADR-0016's semantic outcome events). Judge steps read git, never trust the entity alone. Activity launch is at least once (ADR-0014), so a judge that commits is idempotent on its work id and the attempt's start `HEAD`. A judge that runs builds and tests runs as an activity, never inside the dispatcher's transition (ADR-0023).
-- **Decision state.** A state with no activity that waits for an event published through the intake edge: `plan.accepted`, `baseline.approved`, `task.overridden`. It may carry a deadline (ADR-0019). The Workbench, a CLI or another client publishes the event; there is no second code path for human decisions.
+- **Decision state.** A state with no activity that waits for an event published through the intake edge: `plan.accepted`, `baseline.approved`, `task.overridden`. It may carry a deadline (ADR-0019). The Workbench, a CLI or another client submits the event through `POST /v1/entities/{id}/commands`, the same intake `kata.done` uses; there is no second code path for human decisions.
 
-### The build workflow
+### The build loop
 
-A flat statechart cannot hold one state per task (ADR-0015 defers hierarchy), so the `build` state's activity is a Shokunin workflow that loops over the plan's tasks. Plan tasks are ordered, and `ForEach` fans out in parallel (ADR-0011), so the loop is a `While` over a task index.
+A flat statechart cannot hold one state per task (ADR-0015 defers hierarchy), but it can hold a cycle. `build` in the diagram above stands for six states that run once per task, with the current task in the entity's `taskIndex` and the attempt in `attempt`. Every Kata step is therefore a state of the entity, never a step inside a running workflow, so every `kata.done` goes through the entity's command endpoint and every position in the loop survives a host restart in the entity row.
+
+An earlier draft ran the loop as a Shokunin `While` workflow inside the `build` state's activity. That was dropped: Shokunin exposes no HTTP route for publishing an event to a waiting workflow step (only the in-process `IWorkflowHost.PublishEvent`), and on the FileSystem store WorkflowCore keeps its instances in memory, so a host restart would lose the loop's position.
 
 ```mermaid
-flowchart TB
-    W{"While: next task index < task count"} --> S[Kata: scaffold<br/>may edit: the task's production files]
-    S --> JS[Judge: compiles, every body throws]
-    JS --> T[Kata: write tests from the spec<br/>may edit: test files only]
-    T --> JR[Judge: Red at runtime against the stubs]
-    JR --> I[Kata: implement<br/>may not edit: the task's tests]
-    I --> JG[Judge: Green, tests unchanged since Red,<br/>test commit then implementation commit]
-    JG -->|passed| W
-    JG -->|failed| R{Bounded retry, ADR-0008}
-    R -->|attempts left| I
-    R -->|exhausted| X[Emit build.exhausted]
-    W -->|all tasks done| OK[Emit build.succeeded]
+stateDiagram-v2
+    [*] --> scaffold: build entered (taskIndex = 0, attempt reset)
+    scaffold --> judgeScaffold: kata.done
+    judgeScaffold --> writeTests: scaffold.passed
+    judgeScaffold --> buildStuck: scaffold.failed
+    writeTests --> judgeRed: kata.done
+    judgeRed --> implement: red.observed
+    judgeRed --> buildStuck: red.failed
+    implement --> judgeGreen: kata.done
+    judgeGreen --> scaffold: task.passed [more tasks] / taskIndex + 1, attempt reset
+    judgeGreen --> review: task.passed [last task]
+    judgeGreen --> implement: task.failed [attempts left] / attempt + 1
+    judgeGreen --> buildStuck: task.failed [attempts exhausted]
 ```
+
+`scaffold`, `writeTests` and `implement` are Kata steps; the three judges are judge steps. The `[more tasks]` and `[attempts left]` conditions are first-match JMESPath guards over the entity's data and the event payload (ADR-0017). Whether a transition can update `taskIndex` and `attempt` from the judge's payload, or the judge must write them, is not yet verified against Shokunin's binding model.
 
 What each judge checks:
 
@@ -143,7 +149,7 @@ Each Kata step's run-spec carries a fixed deny list for that step. Kata already 
 - Credentials, not just tokens: on Windows, Git Credential Manager or an SSH key authenticates `git push` even with the GitHub token variables removed, and `Bash(git push:*)` is a prefix match that `git -C . push` gets past. Each run gets an empty credential helper and `GIT_SSH_COMMAND=false`, so a push fails however it is spelled.
 - The rules have one copy. The run request names the step, the change and the repository; the Workbench builds the run-spec from `permissions.rs` in process, so the host never sees the rules. Rewriting `permissions.rs` in C# would give two copies that drift (rule R1).
 
-Deny lists keep honest agents on track. They do not stop a shell command that writes to a protected path in a way no pattern anticipates. The judge steps are the enforcement: every protected fact is checked on the diff or the hashes after the step, as in the build workflow above and in "Git wins" below.
+Deny lists keep honest agents on track. They do not stop a shell command that writes to a protected path in a way no pattern anticipates. The judge steps are the enforcement: every protected fact is checked on the diff or the hashes after the step, as in the build loop above and in "Git wins" below.
 
 ### Git wins
 
@@ -161,7 +167,7 @@ sequenceDiagram
     participant W as Workbench backend
     participant K as kata run
     H->>H: enter Kata step, record run request (correlation key, step, repo, brief)
-    W->>H: read pending run requests (entity projection, ADR-0034)
+    W->>H: GET /v1/entities (pending run requests in entity data)
     W->>W: claim the folder, build the run-spec from permissions.rs
     W->>K: start the run
     K-->>W: KataEvent stream (streamed and replayed by the Workbench)
@@ -169,7 +175,9 @@ sequenceDiagram
     W-->>K: answer and decide control lines
     K-->>W: run ends (exit, diff)
     W->>W: write the outcome to disk
-    W->>H: publish kata.done (correlation key, epoch, outcome)
+    W->>H: POST /v1/entities/{id}/commands (commandId = correlation key, event kata.done, payload = outcome)
+    H-->>W: 202, command resource
+    W->>H: GET /v1/commands/{commandId} until applied or dropped
     H->>H: judge step reads git and emits the outcome event
     W->>W: mark the outcome delivered
 ```
@@ -177,7 +185,8 @@ sequenceDiagram
 - **Questions and permission prompts** use the Workbench's existing `ask.*` and `permission.*` handling. Nothing about them enters the entity.
 - **Who may ask:** a flag on each Kata step in the chart, carried in the run request, not in the skill. Intent, spec and plan may ask. Scaffold, tests and implement may not; the Workbench builds their run-spec so that `ask_user` fails at once, and the judge step turns that into `task.blocked`, routed to `buildStuck`.
 - **The outcome is a hint, not a verdict.** `kata.done` tells the host to look; the judge step that follows reads git. A wrong, late or repeated `kata.done` causes at most one more idempotent judge run.
-- **Completion is not lost.** The Workbench writes the outcome to disk before it publishes and publishes again, on start, every outcome the host has not acknowledged. The host's intake is idempotent on correlation key and epoch (ADR-0022). Each Kata step state carries a deadline (ADR-0019), so a run nobody finished shows up as `<state>.timedOut` rather than waiting forever.
+- **Completion uses Shokunin's existing command intake.** `POST /v1/entities/{id}/commands` takes a required caller-chosen `commandId` as its idempotency key, an `event` and a JSON object `payload`, and answers 202 with a command resource whose status is `pending`, `applied`, `dropped_unhandled`, `dropped_stale` or `error`. The run's correlation key is the `commandId`. A replay whose fingerprint (canonical JSON of the command) matches returns the stored outcome; the same key with a different payload is rejected. So the Workbench must resend the exact outcome it first sent, which is why it keeps it on disk.
+- **Completion is not lost.** The Workbench writes the outcome to disk before it posts, and on start posts again every outcome whose command is not yet `applied` or dropped. A `kata.done` that arrives after the entity has moved on comes back `dropped_stale` or `dropped_unhandled`, and the Workbench marks it delivered. Each Kata step state carries a deadline (ADR-0019), so a run nobody finished shows up as `<state>.timedOut` rather than waiting forever.
 - **A killed run is a failed activity.** If the Workbench or the run dies, the state is entered again, a fresh request is recorded, and the new run continues from what the documents and commits show. The claim rule (never two runs in one folder) stops a second run while an old one is still alive. No attempt is made to make a live session durable.
 - **Nothing runs while the Workbench is closed.** The host can be stopped with it; the entity waits in its state. This is a decision, not a defect: the target is a desktop, and a run needs its host.
 
@@ -188,9 +197,9 @@ The Workbench is the presentation host and the host for Kata runs. It decides no
 | Stays in the Workbench | Moves to the statechart |
 | :--- | :--- |
 | Workspace creation and setup, and migration of an ai-sdlc workspace | Which step runs next, for every change (`kata-sdlc`'s `coordinator`, `offer`, `round`, and the sequencing in `build_host`) |
-| Context maintenance: running and refreshing a repository's context file | Accepting and rejecting documents (`accept`): the Workbench publishes `<doc>.accepted` or `<doc>.revise` |
+| Context maintenance: running and refreshing a repository's context file | Accepting and rejecting documents (`accept`): the Workbench submits `<doc>.accepted` or `<doc>.revise` as a command |
 | The run host: the run table and claim rule (`runs`), streaming and replay (`history`), questions and permission prompts, the close guard | Declaring a change done and opening its pull requests (`done`, `pull_requests`): `PublishStep` |
-| Pages: the home page, the change page, the Changes view, review findings, checks, all read from the entity's projection and git | Build rounds and when the review starts |
+| Pages: the home page, the change page, the Changes view, review findings, checks, all read from the entity (`GET /v1/entities/{id}` and its `/transitions`) and git | Build rounds and when the review starts |
 | Starting the host sidecar | Removing a finished change's copy, as the `done` state's activity |
 
 The cut on the Kata side is as large as the one on Hoshin's. Until the moved parts are deleted from `kata-sdlc`, the Workbench and the statechart both decide what runs next, and they will disagree. The prototype runs the light track with those parts switched off for its change; the deletion follows only once the prototype passes.
@@ -199,9 +208,9 @@ The cut on the Kata side is as large as the one on Hoshin's. Until the moved par
 
 | Repository | What it gets |
 | :--- | :--- |
-| Hoshin.Net | `Hoshin.Workflows` (judge steps, briefs, the track definitions) and `Hoshin.Host`, the console host on Shokunin's FileSystem store that registers it and exposes intake and projection reads on localhost. The existing `Hoshin.Workflow` library is left as it is until the prototype passes. |
+| Hoshin.Net | `Hoshin.Workflows` (judge steps, briefs, the track definitions) and `Hoshin.Host`, a host that composes Shokunin's Entities and Definitions modules on the FileSystem store with `AddHoshinWorkflows()`, listening on localhost. The existing `Hoshin.Workflow` library is left as it is until the prototype passes. |
 | kata | The Workbench: start the sidecar, read pending run requests, build the run-spec, publish `kata.done` with the outcome kept on disk until acknowledged. Later, the deletion of the moved parts of `kata-sdlc`. |
-| shokunin | Nothing, unless the prototype finds a defect (risk 8). |
+| shokunin | The FileSystem store as a full host provider. Shokunin's own notes (`docs/persistence-stores.md`) say it is not one yet: `PersistenceProvider` has only `Postgres` and `Mongo`, and the HTTP host on disk also needs file-backed `ICommandStore`, `ITriageDecisionStore` and WorkflowCore `IPersistenceProvider`. Today WorkflowCore runs in memory on FileSystem, so in-flight activities and transition workflows die with the process. Also a local authorization setup for the endpoints' scopes without Keycloak. This is Shokunin's general desktop story, not Hoshin code, so it belongs in Shokunin. |
 
 ### Judge steps and where they come from
 
@@ -263,9 +272,9 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 ## Risks
 
 1. **Two stores of state.** The entity row can drift from git. Mitigated by "Git wins". If any judge step skips the reconcile check, a drifted plan can be built.
-2. **Flat charts only.** Parallel builds across repositories and the task loop live inside the build workflow, not as states. Whether `While` works with `waitFor` inside its body is unverified.
+2. **Flat charts only.** The task loop is a cycle of entity states over `taskIndex`. Whether a transition can update entity data from an event payload is unverified. Parallel builds across repositories have no place yet: one entity is in one state at a time.
 3. **A cold agent session per step.** Three Kata runs per task means 18 sessions for a six-task plan, each reading the code again. Strongest isolation, highest cost in time and tokens. Measure one real task before fixing the plan format around it.
-4. **Hosting.** Hoshin is a library and a CLI today. Shokunin's service needs Postgres and Keycloak; Shokunin #67 adds a FileSystem store registration, not a host program. `Hoshin.Host` is new code, and the wire between it and the Workbench (intake and projection reads on localhost) does not exist yet.
+4. **Hosting.** The endpoints the Workbench needs exist (`POST /v1/entities/{id}/commands`, `GET /v1/entities`, `GET /v1/commands/{id}`), but only on Postgres or Mongo with Keycloak. Running them on the FileSystem store needs the Shokunin work in "Where the code lives". Until WorkflowCore persists to disk, a host crash loses in-flight judge activities, and the prototype's crash pass condition fails.
 5. **A lost or doubled completion.** Covered by "Kata runs in the Workbench": the outcome is kept on disk until acknowledged, intake is idempotent, and the judge step reads git, not the outcome.
 6. **Two orchestrators during the cut.** Until the moved parts of `kata-sdlc` are deleted, the Workbench can still sequence a change. Covered by "The Workbench": switched off for the prototype's change, deleted once it passes.
 7. **Product repository holds cross changes.** `kata-sdlc`'s `holds` keep two changes from building or reviewing in the same product repository at once. A statechart entity is one change, and its per-entity lock does not span changes. Something must still own that rule after sequencing moves; see "Open questions".
@@ -277,7 +286,7 @@ Do not port anything yet. Prove the design on the light track:
 
 1. Write `change.statechart.json` for the light track only: `plan`, `planDecision`, `build`, `review`, `publish`, `done`.
 2. Implement two judge steps by wrapping the existing `DocumentCommitter` and `RedGreenPolicy`.
-3. Write `Hoshin.Host` in Hoshin.Net, and teach the Workbench to start it, run a requested Kata run and publish `kata.done`.
+3. Make the FileSystem store a full Shokunin host provider (command store, WorkflowCore persistence, local authorization), write `Hoshin.Host` on it, and teach the Workbench to start it, run a requested Kata run and submit `kata.done` as a command.
 4. Run one real small fix through the Workbench.
 
 The prototype passes when:
@@ -293,7 +302,7 @@ If any of these fails, revise this design before going further. Until the protot
 ## Open questions
 
 - Who owns the product repository holds once sequencing leaves the Workbench: the Workbench refusing a run request whose repository another change holds, or a per-repository entity in the host that a change's `build` and `review` states claim.
-- How the Workbench reads pending run requests from the host: polling the projection, or a push channel the host does not have yet.
+- How the Workbench learns of a new run request: polling `GET /v1/entities` (works today) or a push channel Shokunin does not have.
 - Whether the scaffold check ("every body only throws") can be language-neutral, or needs a check per language.
 - Whether multi-repository changes are in the first release, or follow once both tracks work for one repository.
 - Where the decision is finally recorded: a Shokunin ADR, as the 2026-11-29 proposal suggested, or a Hoshin ADR, since Hoshin's code no longer goes into Shokunin.
