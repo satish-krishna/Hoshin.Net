@@ -208,9 +208,9 @@ The cut on the Kata side is as large as the one on Hoshin's. Until the moved par
 
 | Repository | What it gets |
 | :--- | :--- |
-| Hoshin.Net | `Hoshin.Workflows` (judge steps, briefs, the track definitions) and `Hoshin.Host`, a host that composes Shokunin's Entities and Definitions modules on the FileSystem store with `AddHoshinWorkflows()`, listening on localhost. The existing `Hoshin.Workflow` library is left as it is until the prototype passes. |
-| kata | The Workbench: start the sidecar, read pending run requests, build the run-spec, publish `kata.done` with the outcome kept on disk until acknowledged. Later, the deletion of the moved parts of `kata-sdlc`. |
-| shokunin | The FileSystem store as a full host provider. Shokunin's own notes (`docs/persistence-stores.md`) say it is not one yet: `PersistenceProvider` has only `Postgres` and `Mongo`, and the HTTP host on disk also needs file-backed `ICommandStore`, `ITriageDecisionStore` and WorkflowCore `IPersistenceProvider`. Today WorkflowCore runs in memory on FileSystem, so in-flight activities and transition workflows die with the process. Also a local authorization setup for the endpoints' scopes without Keycloak. This is Shokunin's general desktop story, not Hoshin code, so it belongs in Shokunin; tracked as satish-krishna/shokunin#69, which comes first. |
+| Hoshin.Net | `Hoshin.Workflows` (judge steps, briefs, the track definitions) and `Hoshin.Host`, Shokunin's host composition with `PersistenceProvider.FileSystem`, `Security:Mode = "Local"` and `AddHoshinWorkflows()`, bound to loopback. The existing `Hoshin.Workflow` library is left as it is until the prototype passes. |
+| kata | The Workbench: start the sidecar with a fresh `Security:LocalToken` on each launch, read pending run requests, build the run-spec, submit `kata.done` with the outcome kept on disk until applied or dropped. Later, the deletion of the moved parts of `kata-sdlc`. |
+| shokunin | Nothing more. satish-krishna/shokunin#69, resolved by satish-krishna/shokunin#70, made FileSystem a full `Shokunin.Host` provider: a file-backed `ICommandStore` that runs the command store contract tests, loopback-only local bearer authorization that refuses a non-loopback binding, and `ActivityStartupRecovery`, which relaunches the activity of every entity left `InProgress` when the host stops mid-activity (`Killing_the_host_mid_activity_and_restarting_relaunches_the_activity_and_advances_the_entity`). WorkflowCore itself stays in memory. |
 
 ### Judge steps and where they come from
 
@@ -274,7 +274,7 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 1. **Two stores of state.** The entity row can drift from git. Mitigated by "Git wins". If any judge step skips the reconcile check, a drifted plan can be built.
 2. **Flat charts only.** The task loop is a cycle of entity states over `taskIndex`, which the judge activities write (ADR-0020). Parallel builds across repositories have no place yet: one entity is in one state at a time.
 3. **A cold agent session per step.** Three Kata runs per task means 18 sessions for a six-task plan, each reading the code again. Strongest isolation, highest cost in time and tokens. Measure one real task before fixing the plan format around it.
-4. **Hosting.** The endpoints the Workbench needs exist (`POST /v1/entities/{id}/commands`, `GET /v1/entities`, `GET /v1/commands/{id}`), but only on Postgres or Mongo with Keycloak. Running them on the FileSystem store needs the Shokunin work in "Where the code lives". Until WorkflowCore persists to disk, a host crash loses in-flight judge activities, and the prototype's crash pass condition fails.
+4. **Hosting.** The endpoints the Workbench needs (`POST /v1/entities/{id}/commands`, `GET /v1/entities`, `GET /v1/commands/{id}`) run on the FileSystem store with local authorization since satish-krishna/shokunin#70. Two consequences for Hoshin. A host that stops mid-activity relaunches the activity on start, so every judge step must be idempotent on its work id and start `HEAD`, as "Three kinds of step" already requires; a judge that is not will commit twice. And Shokunin's own `Id_ordering_is_byte_order_not_locale_order` and `Id_sort_is_byte_order_on_every_provider` tests fail on Windows because NTFS folds case, so two entity or command ids that differ only in case are the same file there: correlation keys and entity ids must be generated lowercase.
 5. **A lost or doubled completion.** Covered by "Kata runs in the Workbench": the outcome is kept on disk until acknowledged, intake is idempotent, and the judge step reads git, not the outcome.
 6. **Two orchestrators during the cut.** Until the moved parts of `kata-sdlc` are deleted, the Workbench can still sequence a change. Covered by "The Workbench": switched off for the prototype's change, deleted once it passes.
 7. **Product repository holds cross changes.** `kata-sdlc`'s `holds` keep two changes from building or reviewing in the same product repository at once. A statechart entity is one change, and its per-entity lock does not span changes. Something must still own that rule after sequencing moves; see "Open questions".
@@ -286,7 +286,7 @@ Do not port anything yet. Prove the design on the light track:
 
 1. Write `change.statechart.json` for the light track only: `plan`, `planDecision`, `build`, `review`, `publish`, `done`.
 2. Implement two judge steps by wrapping the existing `DocumentCommitter` and `RedGreenPolicy`.
-3. Make the FileSystem store a full Shokunin host provider (command store, WorkflowCore persistence, local authorization), write `Hoshin.Host` on it, and teach the Workbench to start it, run a requested Kata run and submit `kata.done` as a command.
+3. Write `Hoshin.Host` on Shokunin's FileSystem provider, and teach the Workbench to start it, run a requested Kata run and submit `kata.done` as a command.
 4. Run one real small fix through the Workbench.
 
 The prototype passes when:
