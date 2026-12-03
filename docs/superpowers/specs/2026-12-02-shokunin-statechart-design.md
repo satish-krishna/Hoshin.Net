@@ -21,6 +21,8 @@ The proposal: Hoshin keeps the capability no other tool provides (documents, Red
 - **Kata steps stay interactive where needed.** A step may ask a person a question and wait for the answer. The statechart decides which steps may ask.
 - **The Workbench hosts every Kata run and presents the change; the statechart owns everything else.** A Kata step is a state that requests a run and waits for `kata.done`. The Workbench starts the run in its own run table, streams it, carries its questions and permission prompts, and publishes `kata.done` when it ends. The change's sequencing, acceptance, build rounds and publishing move out of the Workbench into the statechart. Workspace creation and context maintenance stay in the Workbench ("The Workbench").
 - **The work skills stay reusable.** Intent, spec, plan, context, review, fix, implement (and the new scaffold, write-tests and plan-review procedures) describe how to do the work and carry no workflow mechanics. The workflow-control skills (build, accept, decline, done, reopen, override, retry, abandon, setup) are dropped; the statechart is the workflow.
+- **One change per product repository at a time.** A repository entity in the host holds the rule ("One change per product repository").
+- **No git worktrees.** Changes build in the product repository's checkout, one at a time, and Red is observed in place.
 - **Skill output is checkable outside the statechart.** The skills plugin ships a `hoshin check <document>` command on the judge steps' validator ("Skills").
 
 ## Approaches considered
@@ -77,7 +79,8 @@ stateDiagram-v2
     specDecision --> plan: spec.accepted
     specDecision --> spec: spec.revise
     plan --> planDecision: plan.drafted
-    planDecision --> build: plan.accepted
+    planDecision --> awaitingRepos: plan.accepted
+    awaitingRepos --> build: repos.granted
     planDecision --> plan: plan.revise
     build --> review: build.succeeded
     build --> buildStuck: build.exhausted / task.blocked
@@ -92,7 +95,7 @@ stateDiagram-v2
     publish --> done: publish.succeeded
     publish --> stopped: publish.failed
     review --> stopped: review.high
-    stopped --> build: build
+    stopped --> awaitingRepos: build
     stopped --> plan: reopen
     stopped --> abandoned: abandon
     intentDecision --> rejected: intent.rejected
@@ -103,7 +106,7 @@ stateDiagram-v2
 
 This is the full track (`hoshin-full`). The light track (`hoshin-light`) is a second definition that starts at one drafting state for the combined intent, spec and plan, one decision state that accepts all three, then the same build half. Every drift event (`*.changedAfterAccept`) routes to the decision state of the document that changed; only one is drawn above. `review.high` stops the change, and the engineer's `build` event with instructions sends it back to `build`, as `/hoshin:build <instructions>` does today.
 
-The attempt counter advances when a failed task is retried inside the build loop, and resets when `build` is entered from `stopped`, `planDecision` or `buildStuck`. That reset is the fix for REAL-RUN-1 F7.
+The attempt counter advances when a failed task is retried inside the build loop, and resets when `build` is entered from `awaitingRepos` or `buildStuck`. That reset is the fix for REAL-RUN-1 F7.
 
 ### Three kinds of step
 
@@ -138,8 +141,8 @@ stateDiagram-v2
 What each judge checks:
 
 - **Scaffold:** the diff touches only the production files the plan names for the task, the code compiles, and every new member body only throws. If proving "only throws" needs a parser per language, stop and reconsider before building it for more than one language.
-- **Red:** the test step's diff touches only test paths, the tests compile against the stubs, and each test fails at runtime. A compile failure is not Red.
-- **Green:** the implement step's diff does not touch any test file fixed at Red, and does not touch a test file owned by an earlier accepted task. The task's test command passes on the working tree and again at the committed head. Then the existing two-commit split (`test`, then the work type) applies.
+- **Red:** the test step's diff touches only test paths, the tests compile against the stubs, and each test fails at runtime. A compile failure is not Red. Red is observed in the change's own checkout against the committed stubs, so today's separate Red-check worktree (`RedWorktree`, `.git/hoshin/worktrees/red-check`) is not needed and is deleted. This design uses no git worktrees anywhere.
+- **Green:** the implement step's diff does not touch any test file fixed at Red, and does not touch a test file owned by an earlier accepted task. The task's test command passes in the change's checkout. Then the existing two-commit split (`test`, then the work type) applies.
 
 ### Enforcement per step
 
@@ -201,6 +204,28 @@ The Workbench is the presentation host and the host for Kata runs. It decides no
 | The run host: the run table and claim rule (`runs`), streaming and replay (`history`), questions and permission prompts, the close guard | Declaring a change done and opening its pull requests (`done`, `pull_requests`): `PublishStep` |
 | Pages: the home page, the change page, the Changes view, review findings, checks, all read from the entity (`GET /v1/entities/{id}` and its `/transitions`) and git | Build rounds and when the review starts |
 | Starting the host sidecar | Removing a finished change's copy, as the `done` state's activity |
+| | Product repository holds (`holds`): a repository entity per product repository ("One change per product repository") |
+
+### One change per product repository
+
+The engineer's rule: at any time, at most one change builds in a product repository. The rule spans changes, so it cannot live in one change's entity; it lives in a second entity type in the same host, `hoshin-repo`, one entity per product repository.
+
+```mermaid
+stateDiagram-v2
+    [*] --> free
+    free --> held: claim / holder = change
+    held --> held: claim from another change / append to queue
+    held --> free: release [queue empty]
+    held --> held: release [queue not empty] / holder = next, grant next
+```
+
+- **Identity.** The repository entity's id is derived from the repository's normalized path, lowercase (NTFS folds case, risk 4). Its data holds `holder` (a change entity id) and `queue` (waiting change ids, first come first served).
+- **Claiming.** Entering `awaitingRepos` runs `ClaimRepositoriesStep`, which submits `claim` to each repository entity the plan names. A repository entity answers a claim, held or queued, by submitting `repo.granted` to the change once the change is its holder; the change leaves `awaitingRepos` when it holds every repository it named.
+- **How long a hold lasts.** From `build` through `review`, `fix`, `checks`, `baselineDecision` and `publish`. `buildStuck` keeps the hold, because the change is waiting for the engineer to decide. Entering `done`, `stopped`, `abandoned`, or a decision state through `*.changedAfterAccept` runs `ReleaseRepositoriesStep`. `stopped` releases because a stopped change can sit for days; sending it back to `build` claims again through `awaitingRepos`.
+- **Leaked holds.** Every exit from the build half must release, and one missed exit locks the repository for good (the REAL-RUN-1 F4 kind of bug). As a backstop, the repository entity checks its holder whenever it receives a claim: if the holder is no longer in a holding state, it drops the hold and grants the next change.
+- **Deadlock.** A change that needs several repositories claims them in sorted id order, so two changes can never each hold what the other waits for. Kata's current rule takes all or none at once; sorted claims give the same safety without one transaction over several entities.
+- **Commands between entities.** Claims, releases and grants go through the command intake with deterministic lowercase `commandId`s (for example `claim-<repo>-<change>-<entry seq>`), so a relaunched step sends the same command and the store's idempotency absorbs it. Whether a step inside the host can submit through `CommandSubmitter` in process, or must call its own loopback endpoint, is not yet checked.
+- **The Workbench.** It shows each repository's holder and queue from `GET /v1/entities`, and decides nothing.
 
 The cut on the Kata side is as large as the one on Hoshin's. Until the moved parts are deleted from `kata-sdlc`, the Workbench and the statechart both decide what runs next, and they will disagree. The prototype runs the light track with those parts switched off for its change; the deletion follows only once the prototype passes.
 
@@ -220,7 +245,7 @@ The cut on the Kata side is as large as the one on Hoshin's. Until the moved par
 | `CommitDocumentStep`, `RecordAcceptanceStep` | `DocumentCommitter` | `<doc>.committed`, `<doc>.accepted` |
 | `ReconcileStep` (run by every judge that depends on an accepted document) | new | `<doc>.changedAfterAccept` |
 | `JudgeScaffoldStep` | new | `scaffold.passed` or `scaffold.failed` |
-| `JudgeRedStep`, `JudgeGreenStep` | `TaskEvaluator`, `RedGreenPolicy`, `TestOnlyPolicy`, `NoTestPolicy`, `RedWorktree`, `RedClassifier`, `BuildLogWriter` | `red.observed`, `task.passed`, `task.failed` |
+| `JudgeRedStep`, `JudgeGreenStep` | `TaskEvaluator`, `RedGreenPolicy`, `TestOnlyPolicy`, `NoTestPolicy`, `RedClassifier`, `BuildLogWriter` | `red.observed`, `task.passed`, `task.failed` |
 | `RunChecksStep` | `EventRunner` (`build.finish`), `HookConfig`, `CheckRunner`, `Baseline/` | `checks.passed`, `checks.failed`, `checks.failedOnBase` |
 | `RecordReviewStep` | `ReviewReader`, the review commit | `review.clean`, `review.findings`, `review.high` |
 | `PublishStep` | `ChangeDoneStep`, `Publisher`, `IPullRequestClient` | `publish.succeeded`, `publish.failed` |
@@ -264,7 +289,8 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 | Part | Approximate lines | Fate |
 | :--- | :--- | :--- |
 | Orchestration: `WorkflowEngine`, `WorkflowRunner`, `WorkflowState*`, `WorkflowBriefs`, `WorkflowGate`, `WorkflowProgress`, `WorkflowEventBridge`, the `Driver`, sequencing in `Events/`, `Hoshin.Cli` hooks and guard, `Hoshin.Agents` | 7,000 to 8,000, plus tests | Replaced by the statechart and workflow definitions, then deleted |
-| Capability: `Documents/`, `Red/`, `RedWorktree`, `RedClassifier`, verdict policies, `CheckRunner`, `Baseline/`, `Publisher`, `Changes/`, `Git/`, `Workspace/` | about 13,000 | Kept, wrapped as Shokunin steps |
+| Capability: `Documents/`, `Red/`, `RedClassifier`, verdict policies, `CheckRunner`, `Baseline/`, `Publisher`, `Changes/`, `Git/`, `Workspace/` | about 13,000 | Kept, wrapped as Shokunin steps |
+| `RedWorktree` and the worktree support behind it (`IGitWorktrees`) | small | Deleted: Red is observed in place against the stubs |
 | Workflow-control skills (9) | small | Deleted |
 | Work skills (7), plus new `scaffold`, `write-tests` and `plan-review` | small | Kept and changed as described in "Skills" |
 | CLI | part of `Hoshin.Cli` | Reduced to `hoshin check <document>`, shipped with the skills plugin |
@@ -277,7 +303,7 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 4. **Hosting.** The endpoints the Workbench needs (`POST /v1/entities/{id}/commands`, `GET /v1/entities`, `GET /v1/commands/{id}`) run on the FileSystem store with local authorization since satish-krishna/shokunin#70. Two consequences for Hoshin. A host that stops mid-activity relaunches the activity on start, so every judge step must be idempotent on its work id and start `HEAD`, as "Three kinds of step" already requires; a judge that is not will commit twice. And Shokunin's own `Id_ordering_is_byte_order_not_locale_order` and `Id_sort_is_byte_order_on_every_provider` tests fail on Windows because NTFS folds case, so two entity or command ids that differ only in case are the same file there: correlation keys and entity ids must be generated lowercase.
 5. **A lost or doubled completion.** Covered by "Kata runs in the Workbench": the outcome is kept on disk until acknowledged, intake is idempotent, and the judge step reads git, not the outcome.
 6. **Two orchestrators during the cut.** Until the moved parts of `kata-sdlc` are deleted, the Workbench can still sequence a change. Covered by "The Workbench": switched off for the prototype's change, deleted once it passes.
-7. **Product repository holds cross changes.** `kata-sdlc`'s `holds` keep two changes from building or reviewing in the same product repository at once. A statechart entity is one change, and its per-entity lock does not span changes. Something must still own that rule after sequencing moves; see "Open questions".
+7. **A lock made of two entity types.** "One change per product repository" is the first cross-entity rule this host carries. A missed release locks a repository; the holder check on each claim is the backstop. Changes queue behind each other in a repository, so a long build delays every other change there; that is the engineer's rule, accepted.
 8. **Shokunin has carried no real workload.** Its roadmap calls it test-proven, not workload-proven, and Hoshin would be its first real consumer. Expect the binding model, intake and FileSystem store to need changes during the prototype, and budget for them. The four correctness issues the 2026-11-29 proposal blocked on are closed, but the per-entity lock's regression test still carries the `Flaky` trait; the prototype's crash test is the first check that matters for Hoshin.
 
 ## First step
@@ -301,7 +327,6 @@ If any of these fails, revise this design before going further. Until the protot
 
 ## Open questions
 
-- Who owns the product repository holds once sequencing leaves the Workbench: the Workbench refusing a run request whose repository another change holds, or a per-repository entity in the host that a change's `build` and `review` states claim.
 - How the Workbench learns of a new run request: polling `GET /v1/entities` (works today) or a push channel Shokunin does not have.
 - Whether the scaffold check ("every body only throws") can be language-neutral, or needs a check per language.
 - Whether multi-repository changes are in the first release, or follow once both tracks work for one repository.
