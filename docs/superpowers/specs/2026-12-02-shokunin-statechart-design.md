@@ -224,7 +224,7 @@ stateDiagram-v2
 - **How long a hold lasts.** From `build` through `review`, `fix`, `checks`, `baselineDecision` and `publish`. `buildStuck` keeps the hold, because the change is waiting for the engineer to decide. Entering `done`, `stopped`, `abandoned`, or a decision state through `*.changedAfterAccept` runs `ReleaseRepositoriesStep`. `stopped` releases because a stopped change can sit for days; sending it back to `build` claims again through `awaitingRepos`.
 - **Leaked holds.** Every exit from the build half must release, and one missed exit locks the repository for good (the REAL-RUN-1 F4 kind of bug). As a backstop, the repository entity checks its holder whenever it receives a claim: if the holder is no longer in a holding state, it drops the hold and grants the next change.
 - **Deadlock.** A change that needs several repositories claims them in sorted id order, so two changes can never each hold what the other waits for. Kata's current rule takes all or none at once; sorted claims give the same safety without one transaction over several entities.
-- **Commands between entities.** Claims, releases and grants go through the command intake with deterministic lowercase `commandId`s (for example `claim-<repo>-<change>-<entry seq>`), so a relaunched step sends the same command and the store's idempotency absorbs it. Whether a step inside the host can submit through `CommandSubmitter` in process, or must call its own loopback endpoint, is not yet checked.
+- **Commands between entities.** Claims, releases and grants go through the command intake with deterministic lowercase `commandId`s (for example `claim-<repo>-<change>-<entry seq>`), so a relaunched step sends the same command and the store's idempotency absorbs it. A step inside the host submits them in process through `CommandSubmitter`, which is public and registered by the Entities module, so it gets the same idempotency as the HTTP endpoint.
 - **The Workbench.** It shows each repository's holder and queue from `GET /v1/entities`, and decides nothing.
 
 The cut on the Kata side is as large as the one on Hoshin's. Until the moved parts are deleted from `kata-sdlc`, the Workbench and the statechart both decide what runs next, and they will disagree. The prototype runs the light track with those parts switched off for its change; the deletion follows only once the prototype passes.
@@ -307,6 +307,8 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 8. **Shokunin has carried no real workload.** Its roadmap calls it test-proven, not workload-proven, and Hoshin would be its first real consumer. Expect the binding model, intake and FileSystem store to need changes during the prototype, and budget for them. The four correctness issues the 2026-11-29 proposal blocked on are closed, but the per-entity lock's regression test still carries the `Flaky` trait; the prototype's crash test is the first check that matters for Hoshin.
 
 ## First step
+
+The prototype is specified in its own hand-over document, `2026-12-03-shokunin-poc-design.md`. It changes no existing code: it lives in `prototypes/hoshin-on-shokunin/` outside `src/`, composes Shokunin's host as it is, and uses a throwaway console driver in place of the Workbench, so the Workbench changes below wait until the prototype passes. The list below is the original outline it refines.
 
 Do not port anything yet. Prove the design on the light track:
 
