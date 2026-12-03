@@ -1,0 +1,433 @@
+{
+  "entityType": "poc-change",
+  "version": 1,
+  "dataSchema": {
+    "type": "object",
+    "required": [
+      "repo",
+      "repoEntity",
+      "branch",
+      "base",
+      "request",
+      "taskIndex",
+      "attempt",
+      "maxAttempts"
+    ],
+    "properties": {
+      "repo": {
+        "type": "string"
+      },
+      "repoEntity": {
+        "type": "string"
+      },
+      "branch": {
+        "type": "string"
+      },
+      "base": {
+        "type": "string"
+      },
+      "request": {
+        "type": "string"
+      },
+      "acceptedCommit": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "planHash": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "taskIndex": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "taskCount": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "attempt": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "maxAttempts": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "forceTestEdit": {
+        "type": "boolean"
+      },
+      "reviseNote": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastError": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "run": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "brief": {
+            "type": "string"
+          },
+          "interactive": {
+            "type": "boolean"
+          },
+          "head": {
+            "type": "string"
+          },
+          "outcomeReceived": {
+            "type": "boolean"
+          }
+        }
+      },
+      "kata": {
+        "type": "object"
+      }
+    }
+  },
+  "initial": "created",
+  "states": {
+    "created": {
+      "on": {
+        "start": [
+          {
+            "to": "draft"
+          }
+        ]
+      }
+    },
+    "draft": {
+      "activity": "request-draft",
+      "on": {
+        "run.requested": [
+          {
+            "to": "draftRunning"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "draftRunning": {
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeDraft"
+          }
+        ],
+        "draftRunning.timedOut": [
+          {
+            "to": "stuck"
+          }
+        ]
+      },
+      "deadline": {
+        "after": "02:00:00",
+        "emit": "draftRunning.timedOut"
+      }
+    },
+    "judgeDraft": {
+      "activity": "judge-draft",
+      "on": {
+        "draft.valid": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "draft.invalid": [
+          {
+            "to": "draft"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "draftDecision": {
+      "on": {
+        "draft.accepted": [
+          {
+            "to": "accepting"
+          }
+        ],
+        "draft.revise": [
+          {
+            "to": "draft"
+          }
+        ]
+      }
+    },
+    "accepting": {
+      "activity": "accept",
+      "on": {
+        "accepted": [
+          {
+            "to": "awaitingRepos"
+          }
+        ],
+        "accept.invalid": [
+          {
+            "to": "draft"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "awaitingRepos": {
+      "activity": "claim-repo",
+      "on": {
+        "repos.granted": [
+          {
+            "to": "scaffold"
+          }
+        ]
+      }
+    },
+    "scaffold": {
+      "activity": "request-scaffold",
+      "on": {
+        "run.requested": [
+          {
+            "to": "scaffoldRunning"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "scaffoldRunning": {
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeScaffold"
+          }
+        ],
+        "scaffoldRunning.timedOut": [
+          {
+            "to": "stuck"
+          }
+        ]
+      },
+      "deadline": {
+        "after": "02:00:00",
+        "emit": "scaffoldRunning.timedOut"
+      }
+    },
+    "judgeScaffold": {
+      "activity": "judge-scaffold",
+      "on": {
+        "scaffold.passed": [
+          {
+            "to": "writeTests"
+          }
+        ],
+        "scaffold.failed": [
+          {
+            "to": "stuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "driftRelease"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "writeTests": {
+      "activity": "request-write-tests",
+      "on": {
+        "run.requested": [
+          {
+            "to": "writeTestsRunning"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "writeTestsRunning": {
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeRed"
+          }
+        ],
+        "writeTestsRunning.timedOut": [
+          {
+            "to": "stuck"
+          }
+        ]
+      },
+      "deadline": {
+        "after": "02:00:00",
+        "emit": "writeTestsRunning.timedOut"
+      }
+    },
+    "judgeRed": {
+      "activity": "judge-red",
+      "on": {
+        "red.observed": [
+          {
+            "to": "implement"
+          }
+        ],
+        "red.failed": [
+          {
+            "to": "stuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "driftRelease"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "implement": {
+      "activity": "request-implement",
+      "on": {
+        "run.requested": [
+          {
+            "to": "implementRunning"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "implementRunning": {
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeGreen"
+          }
+        ],
+        "implementRunning.timedOut": [
+          {
+            "to": "stuck"
+          }
+        ]
+      },
+      "deadline": {
+        "after": "02:00:00",
+        "emit": "implementRunning.timedOut"
+      }
+    },
+    "judgeGreen": {
+      "activity": "judge-green",
+      "on": {
+        "task.passed": [
+          {
+            "when": "data.taskIndex < data.taskCount",
+            "to": "scaffold"
+          },
+          {
+            "to": "finishing"
+          }
+        ],
+        "task.failed": [
+          {
+            "when": "data.attempt < data.maxAttempts",
+            "to": "implement"
+          },
+          {
+            "to": "stuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "driftRelease"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stuck"
+          }
+        ]
+      }
+    },
+    "finishing": {
+      "activity": "release-finish",
+      "on": {
+        "released": [
+          {
+            "to": "done"
+          }
+        ]
+      }
+    },
+    "driftRelease": {
+      "activity": "release-finish",
+      "on": {
+        "released": [
+          {
+            "to": "draftDecision"
+          }
+        ]
+      }
+    },
+    "stuck": {
+      "activity": "release-quiet",
+      "on": {
+        "retry": [
+          {
+            "to": "awaitingRepos"
+          }
+        ]
+      }
+    },
+    "done": {
+      "terminal": true
+    }
+  }
+}

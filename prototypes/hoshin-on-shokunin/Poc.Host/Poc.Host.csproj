@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
+    <!-- Composed, not copied: HostComposition.ConfigureServices and ConfigurePipeline are public. -->
     <ProjectReference Include="$(ShokuninRoot)\service\src\Shokunin.Host\Shokunin.Host.csproj" />
+    <ProjectReference Include="..\Poc.Steps\Poc.Steps.csproj" />
   </ItemGroup>
-  <Target Name="ShowShokuninRoot" BeforeTargets="Build">
-    <Message Importance="high" Text="ShokuninRoot = $(ShokuninRoot)" />
-  </Target>
 </Project>
