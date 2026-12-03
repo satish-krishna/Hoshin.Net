@@ -21,7 +21,8 @@ foreach ($name in $Repos) {
         dotnet new xunit -n TextKit.Tests -o tests/TextKit.Tests -f net10.0 | Out-Null
         Remove-Item src/TextKit/Class1.cs, tests/TextKit.Tests/UnitTest1.cs
         dotnet add tests/TextKit.Tests reference src/TextKit | Out-Null
-        dotnet sln TextKit.sln add src/TextKit tests/TextKit.Tests | Out-Null
+        dotnet sln TextKit.sln add --in-root src/TextKit/TextKit.csproj tests/TextKit.Tests/TextKit.Tests.csproj | Out-Null
+        if ((dotnet sln TextKit.sln list | Select-String '\.csproj').Count -ne 2) { throw 'The solution does not list both projects.' }
 
         # The seeded bug: words are split on a single space only, so an empty string counts as one word, runs of spaces count empty
         # words, and tabs and line breaks do not separate words at all.

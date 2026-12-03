@@ -152,6 +152,33 @@ public sealed class KataRunner(string kataBin, string model, Action<string> say)
 
     private JsonArray AskConsole(JsonObject e)
     {
+        // POC_ANSWER_INBOX: the questions are also written to <inbox>/<id>.question.json and the answer is read from
+        // <inbox>/<id>.answer.txt (one line per question), so the engineer can answer a driver running in the background.
+        if (Environment.GetEnvironmentVariable("POC_ANSWER_INBOX") is { Length: > 0 } inbox)
+        {
+            Directory.CreateDirectory(inbox);
+            var id = e["id"]!.GetValue<string>();
+            File.WriteAllText(Path.Combine(inbox, id + ".question.json"), e.ToJsonString(new() { WriteIndented = true }));
+            foreach (var q in e["questions"]!.AsArray())
+                say($"  QUESTION [{q!["kind"]}] {q["header"]}: {q["question"]} options={q["options"]?.ToJsonString()}");
+            say($"  waiting for {Path.Combine(inbox, id + ".answer.txt")}");
+            var answerFile = Path.Combine(inbox, id + ".answer.txt");
+            while (!File.Exists(answerFile)) Thread.Sleep(1000);
+            Thread.Sleep(300);
+            var lines = File.ReadAllLines(answerFile);
+            var fromFile = new JsonArray();
+            var qs = e["questions"]!.AsArray();
+            for (var i = 0; i < qs.Count; i++)
+            {
+                var raw = i < lines.Length ? lines[i].Trim() : "";
+                var options = qs[i]!["options"]?.AsArray() ?? [];
+                var chosen = int.TryParse(raw, out var k) && k >= 1 && k <= options.Count ? options[k - 1]!["label"]!.GetValue<string>() : raw;
+                say($"  -> {chosen}");
+                fromFile.Add(new JsonArray(JsonValue.Create(chosen)));
+            }
+            return fromFile;
+        }
+
         var answers = new JsonArray();
         foreach (var q in e["questions"]!.AsArray())
         {

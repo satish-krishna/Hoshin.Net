@@ -133,14 +133,19 @@ async Task<int> RunLoop(string[] a)
         var o = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
         var (entityId, commandId, body) = (o["entityId"]!.GetValue<string>(), o["commandId"]!.GetValue<string>(), o["body"]!.GetValue<string>());
         log($"redelivering undelivered outcome {commandId}");
-        var st = await api.SubmitAndSettle(entityId, body, commandId);
-        log($"kata.done {commandId}: {st}");
-        File.Move(file, Path.Combine(delivered, Path.GetFileName(file)), overwrite: true);
+        await Deliver(entityId, body, commandId, file, step: null);
     }
 
     while (true)
     {
-        var changes = await api.Entities("poc-change");
+        List<JsonObject> changes;
+        try { changes = await api.Entities("poc-change"); }
+        catch (HttpRequestException ex)
+        {
+            log($"host unreachable ({ex.Message}); retrying in 2 s");
+            await Task.Delay(2000);
+            continue;
+        }
         if (until.Count > 0 && until.All(u => changes.Any(c => c["id"]!.GetValue<string>() == u.Key && u.Value.Contains(c["state"]!.GetValue<string>()))))
         {
             log("all --until conditions met");
@@ -150,7 +155,9 @@ async Task<int> RunLoop(string[] a)
         JsonObject? pending = null;
         foreach (var summary in changes.Where(c => c["state"]!.GetValue<string>().EndsWith("Running", StringComparison.Ordinal)))
         {
-            var e = await api.Entity(summary["id"]!.GetValue<string>());
+            JsonObject? e;
+            try { e = await api.Entity(summary["id"]!.GetValue<string>()); }
+            catch (HttpRequestException) { break; }
             var run = e?["data"]?["run"] as JsonObject;
             var key = run?["key"]?.GetValue<string>();
             if (key is null || run!["outcomeReceived"]?.GetValue<bool>() == true) continue;
@@ -183,9 +190,35 @@ async Task<int> RunLoop(string[] a)
             Environment.Exit(99);
         }
 
-        var status = await api.SubmitAndSettle(changeId, body, runKey);
-        log($"kata.done {runKey}: {status}");
-        File.Move(file, Path.Combine(delivered, runKey + ".json"), overwrite: true);
+        await Deliver(changeId, body, runKey, file, runObj["step"]?.GetValue<string>());
+    }
+}
+
+// Submits kata.done until its receipt settles, then marks the outcome delivered. A host that is down is retried: the outcome is on disk,
+// so a retry is the same byte-for-byte redelivery a driver restart would do.
+async Task Deliver(string changeId, string body, string commandId, string file, string? step)
+{
+    while (true)
+    {
+        try
+        {
+            var crashAfterSubmit = Environment.GetEnvironmentVariable("POC_CRASH_AFTER_SUBMIT") is { Length: > 0 } s && s == step;
+            if (crashAfterSubmit)
+            {
+                var (code, _) = await api.Send(HttpMethod.Post, $"/v1/entities/{Uri.EscapeDataString(changeId)}/commands", body);
+                log($"POC_CRASH_AFTER_SUBMIT={step}: kata.done submitted ({(int)code}); exiting before it is marked delivered (simulated driver crash)");
+                Environment.Exit(98);
+            }
+            var status = await api.SubmitAndSettle(changeId, body, commandId);
+            log($"kata.done {commandId}: {status}");
+            File.Move(file, Path.Combine(delivered, Path.GetFileName(file)), overwrite: true);
+            return;
+        }
+        catch (HttpRequestException ex)
+        {
+            log($"host unreachable delivering {commandId} ({ex.Message}); retrying in 2 s");
+            await Task.Delay(2000);
+        }
     }
 }
 
