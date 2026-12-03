@@ -1,0 +1,39 @@
+## product-a change/fix-wc
+c2e0c46 17:37:31 docs(change): fix-wc intent, spec and plan
+80c84bf 17:38:06 chore(stubs): T1 signatures
+49c4164 17:38:36 test: T1 Empty and whitespace-only text counts zero words
+95f8a26 17:39:03 fix: T1 Empty and whitespace-only text counts zero words
+c87ea5d 17:39:23 chore(stubs): T2 signatures
+5c969b8 17:39:55 test: T2 Any run of whitespace is a single separator
+be9b13b 17:40:21 fix: T2 Any run of whitespace is a single separator
+
+## product-b change/b-two
+ebd933d 17:41:27 docs(change): b-two intent, spec and plan
+210dab4 17:44:55 chore(stubs): T1 signatures
+e673874 17:45:25 test: T1 Treat any run of whitespace as one separator
+595af44 17:46:00 fix: T1 Treat any run of whitespace as one separator
+
+## product-b change/b-three
+dddd393 17:43:04 docs(change): b-three intent, spec and plan
+ebcb179 17:43:51 docs: engineer edits the b-three plan by hand
+bad8962 17:46:25 chore(stubs): T1 signatures
+5c08c74 17:46:56 test: T1 Count zero words in empty or whitespace-only text
+65c5ac9 17:47:26 fix: T1 Count zero words in empty or whitespace-only text
+
+## product-b change/b-four
+bf646da 17:48:54 docs(change): b-four intent, spec and plan
+8ccd157 17:49:16 chore(stubs): T1 signatures
+f367aa6 17:49:43 test: T1 Count zero words in empty or whitespace-only text
+b389713 17:50:21 fix: T1 Count zero words in empty or whitespace-only text
+
+## product-b change/b-five
+238605e 17:51:09 docs(change): b-five intent, spec and plan
+b392083 17:51:32 chore(stubs): T1 signatures
+0128b60 17:51:57 test: T1 Count zero words in empty or whitespace-only text
+
+## product-b change/b-six
+c80f005 17:53:49 docs(change): b-six intent, spec and plan
+7586527 17:54:11 chore(stubs): T1 signatures
+2ce5103 17:54:40 test: T1 Treat any run of whitespace as one separator
+9c58771 17:55:04 fix: T1 Treat any run of whitespace as one separator
+

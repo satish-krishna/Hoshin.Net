@@ -95,16 +95,17 @@ public sealed class AcceptStep(ILogger<AcceptStep> logger) : JudgeStep(logger)
 {
     protected override Task<StepOutcome?> Run(StepContext ctx)
     {
+        // Reads the change's branch by ref and never touches the checkout: another change may be building in it.
         var git = new Git(ctx.Str("repo"));
-        git.EnsureBranch(ctx.Str("branch"));
+        var branch = ctx.Str("branch");
         var path = $"{DocsDir(ctx)}/plan.md";
-        var (tasks, problem) = Plan.Parse(git.ShowAtHead(path));
+        var (tasks, problem) = Plan.Parse(git.ShowAtHead(path, branch));
         StepOutcome outcome = problem is not null
             ? Fail("accept.invalid", $"The committed plan does not parse: {problem}")
             : new StepOutcome("accepted", new JsonObject
             {
-                ["acceptedCommit"] = git.Head(),
-                ["planHash"] = git.BlobAtHead(path),
+                ["acceptedCommit"] = git.RevParse(branch),
+                ["planHash"] = git.BlobAtHead(path, branch),
                 ["taskCount"] = tasks.Count,
                 ["attempt"] = 0,
                 ["lastError"] = null,

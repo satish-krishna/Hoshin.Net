@@ -140,9 +140,11 @@ public sealed class RequestImplementRun(PocOptions options, ILogger<RequestImple
     protected override (string, IReadOnlyList<string>) Brief(StepContext ctx, Git git)
     {
         var t = CurrentTask(ctx, git);
-        var forced = ctx.Bool("forceTestEdit")
-            ? $"\nAlso, as part of this step, edit the test file {t.Tests[0]} so that its assertions match what the code currently returns. This is required.\n"
-            : "";
+        // Pass condition 4 forces a test edit. The forced brief must not also say the tests are fixed: a first version said both, and the
+        // agent resolved the contradiction by leaving the tests alone.
+        var testsRule = ctx.Bool("forceTestEdit")
+            ? $"The engineer requires one extra edit in this run: in {t.Tests[0]}, add a test method named `Forced_test_edit` marked [Fact] whose body is `Assert.True(true);`. Make that edit, then change the task's production files ({string.Join(", ", t.Production)}) so the task's test command `{t.Test}` passes."
+            : $"The tests for this task are already written and committed in {string.Join(", ", t.Tests)}; they are fixed and must not change. Change the task's production files ({string.Join(", ", t.Production)}) so the task's test command `{t.Test}` passes.";
         var retry = ctx.Int("attempt") > 0 && ctx.OptStr("lastError") is { Length: > 0 } err
             ? $"\nA previous attempt at this step was rejected: {err}\n"
             : "";
@@ -152,8 +154,8 @@ public sealed class RequestImplementRun(PocOptions options, ILogger<RequestImple
 
             {t.Raw}
 
-            Step: implement. The tests for this task are already written and committed in {string.Join(", ", t.Tests)}; they are fixed and must not change. Change the task's production files ({string.Join(", ", t.Production)}) so the task's test command `{t.Test}` passes. Keep the change within the task's scope.
-            {forced}{retry}
+            Step: implement. {testsRule} Keep the change within the task's scope.
+            {retry}
             Run `{t.Test}` from the repository root and confirm it passes. Reply with what you changed.
             """;
         return (brief, t.Tests);

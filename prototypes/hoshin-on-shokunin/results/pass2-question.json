@@ -1,0 +1,23 @@
+{
+  "type": "ask.requested",
+  "id": "q1",
+  "questions": [
+    {
+      "kind": "select",
+      "header": "Hyphens",
+      "question": "Should a hyphenated word such as \u0027well-known\u0027 count as one word or two?",
+      "options": [
+        {
+          "label": "One word",
+          "description": "Only whitespace separates words; hyphens are part of the word."
+        },
+        {
+          "label": "Two words",
+          "description": "A hyphen also separates words."
+        }
+      ],
+      "multi_select": false,
+      "optional": false
+    }
+  ]
+}

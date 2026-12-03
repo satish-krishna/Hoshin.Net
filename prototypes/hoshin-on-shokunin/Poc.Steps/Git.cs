@@ -72,18 +72,20 @@ public sealed class Git(string repo)
         Must([.. args]);
     }
 
-    /// <summary>The blob id of a file at HEAD, or null when it does not exist there.</summary>
-    public string? BlobAtHead(string path)
+    /// <summary>The blob id of a file at a revision (HEAD by default), or null when it does not exist there.</summary>
+    public string? BlobAtHead(string path, string rev = "HEAD")
     {
-        var r = Exec("rev-parse", $"HEAD:{path}");
+        var r = Exec("rev-parse", $"{rev}:{path}");
         return r.Ok ? r.StdOut.Trim() : null;
     }
 
-    public string? ShowAtHead(string path)
+    public string? ShowAtHead(string path, string rev = "HEAD")
     {
-        var r = Exec("show", $"HEAD:{path}");
+        var r = Exec("show", $"{rev}:{path}");
         return r.Ok ? r.StdOut : null;
     }
+
+    public string RevParse(string rev) => Must("rev-parse", rev);
 
     public static string Norm(string path) => path.Replace('\\', '/').TrimStart('.', '/');
 }
