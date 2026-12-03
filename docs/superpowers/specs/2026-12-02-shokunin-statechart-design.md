@@ -19,7 +19,8 @@ The proposal: Hoshin keeps the capability no other tool provides (documents, Red
 - **Permissions are static deny lists, one per Kata step.** Each Kata step is one agent session with its own run-spec, so a fixed list per step replaces the step-aware guard.
 - **Git wins.** When the entity's stored state and git disagree (a document edited by hand after acceptance, a commit made outside the flow), the facts in git win. Judge steps detect the drift and send the change back to the matching decision state.
 - **Kata steps stay interactive where needed.** A step may ask a person a question and wait for the answer. The statechart decides which steps may ask.
-- **The work skills stay reusable.** Intent, spec, plan, context, review, fix, implement (and the new scaffold and test procedures) describe how to do the work and carry no workflow mechanics. The workflow-control skills (build, accept, decline, done, reopen, override, retry, abandon, setup) are dropped; the statechart is the workflow.
+- **The work skills stay reusable.** Intent, spec, plan, context, review, fix, implement (and the new scaffold, write-tests and plan-review procedures) describe how to do the work and carry no workflow mechanics. The workflow-control skills (build, accept, decline, done, reopen, override, retry, abandon, setup) are dropped; the statechart is the workflow.
+- **Skill output is checkable outside the statechart.** The skills plugin ships a `hoshin check <document>` command on the judge steps' validator ("Skills").
 
 ## Approaches considered
 
@@ -176,6 +177,34 @@ The process-isolation rules move unchanged: commands run without a shell from an
 
 These steps ship as a package, `Hoshin.Workflows`, with an `AddHoshinWorkflows()` registration and a `HoshinStepTypes.All` map, the same shape as `Kata.Workflows` (`kata/dotnet`). The track definitions ship with it and are published to the host's definition catalog. Shokunin itself gains no Hoshin code.
 
+### Skills
+
+A skill's instructions work anywhere, but its output is Hoshin's document format (JSONC front matter, record blocks, Gherkin scenarios, plan task blocks), and outside the statechart nothing validates it. A skill is therefore reusable only together with a way to check what it wrote.
+
+Every agent step receives three inputs, each with one owner (rule R1):
+
+| Input | Says | Owner |
+| :--- | :--- | :--- |
+| Skill | How to do the work | `skills/<name>/procedure.md`, the only copy |
+| Brief | This change, this task, these files | A step in `Hoshin.Workflows` (today's `WorkflowBriefs`) |
+| Run-spec | What is allowed | Kata (`crates/kata-sdlc/src/permissions.rs`) |
+
+A skill never says what is allowed or what happens next; those belong to the run-spec and the statechart. A skill that states either works in only one system.
+
+**Packaging.** `packaging/package.ps1` builds a plugin that contains only skills: today's Claude Code bundle without `hooks/`, `lib/` and `roles/` (`roles/` exists only so the hooks can inject procedures). Kata's run-spec already requires the `hoshin` plugin and names the skill in its task line, so a Kata step and a person in plain Claude Code load the same procedure from the same plugin.
+
+**Checking output outside the statechart (the engineer's decision).** The plugin ships a small `hoshin check <document>` command built on the same validator the judge steps use (`Documents/` readers, `CrossChecker`, the embedded schemas). Each skill that writes a document ends with: if `hoshin check` is available, run it on the document and fix what it reports. Inside the statechart the judge step remains the authority; the check only saves a failed attempt.
+
+**Changes to the procedures:**
+
+1. `plan` and `fix` stop dispatching a subagent to review the plan. Plan review becomes its own skill, `plan-review`, which the statechart runs as a step and a person can invoke directly. This removes the dependency on a harness that can start subagents.
+2. `implement` splits into `scaffold`, `write-tests` and `implement`. `implement` treats the task's tests as read-only.
+3. `plan` gains a signatures section: the public members each task's scaffold step writes.
+4. `plan` asks the engineer for direction and confirms an outline. In a run that may not ask, the brief says to make the call and record it in the plan instead.
+5. Skills that open with "the brief you receive" say what to do without one: ask for the task, or read it from the named document.
+
+**Deleted:** the nine workflow-control skills (`build`, `accept`, `decline`, `done`, `reopen`, `override`, `retry`, `abandon`, `setup`) and the CLI commands that exist only to serve them. In the statechart those actions are events.
+
 ### What happens to Hoshin's code
 
 Rough sizes from the source tree on 2026-12-02; the exact line through `Events/` has not been drawn.
@@ -185,7 +214,8 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 | Orchestration: `WorkflowEngine`, `WorkflowRunner`, `WorkflowState*`, `WorkflowBriefs`, `WorkflowGate`, `WorkflowProgress`, `WorkflowEventBridge`, the `Driver`, sequencing in `Events/`, `Hoshin.Cli` hooks and guard, `Hoshin.Agents` | 7,000 to 8,000, plus tests | Replaced by the statechart and workflow definitions, then deleted |
 | Capability: `Documents/`, `Red/`, `RedWorktree`, `RedClassifier`, verdict policies, `CheckRunner`, `Baseline/`, `Publisher`, `Changes/`, `Git/`, `Workspace/` | about 13,000 | Kept, wrapped as Shokunin steps |
 | Workflow-control skills (9) | small | Deleted |
-| Work skills (7), plus new scaffold and test procedures | small | Kept; `implement` stops writing tests; `plan` and `fix` stop assuming a subagent can be dispatched, since the plan review becomes its own step |
+| Work skills (7), plus new `scaffold`, `write-tests` and `plan-review` | small | Kept and changed as described in "Skills" |
+| CLI | part of `Hoshin.Cli` | Reduced to `hoshin check <document>`, shipped with the skills plugin |
 
 ## Risks
 
