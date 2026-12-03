@@ -133,7 +133,7 @@ stateDiagram-v2
     judgeGreen --> buildStuck: task.failed [attempts exhausted]
 ```
 
-`scaffold`, `writeTests` and `implement` are Kata steps; the three judges are judge steps. The `[more tasks]` and `[attempts left]` conditions are first-match JMESPath guards over the entity's data and the event payload (ADR-0017). Whether a transition can update `taskIndex` and `attempt` from the judge's payload, or the judge must write them, is not yet verified against Shokunin's binding model.
+`scaffold`, `writeTests` and `implement` are Kata steps; the three judges are judge steps. The `[more tasks]` and `[attempts left]` conditions are first-match JMESPath guards over the entity's data and the event payload (ADR-0017). The judge activity writes `taskIndex` and `attempt`: in Shokunin an activity's step outputs bind to entity data by path and are validated against the definition's `dataSchema` on write (ADR-0020), and the guards then read the written values. Transitions do not assign data from event payloads.
 
 What each judge checks:
 
@@ -272,7 +272,7 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 ## Risks
 
 1. **Two stores of state.** The entity row can drift from git. Mitigated by "Git wins". If any judge step skips the reconcile check, a drifted plan can be built.
-2. **Flat charts only.** The task loop is a cycle of entity states over `taskIndex`. Whether a transition can update entity data from an event payload is unverified. Parallel builds across repositories have no place yet: one entity is in one state at a time.
+2. **Flat charts only.** The task loop is a cycle of entity states over `taskIndex`, which the judge activities write (ADR-0020). Parallel builds across repositories have no place yet: one entity is in one state at a time.
 3. **A cold agent session per step.** Three Kata runs per task means 18 sessions for a six-task plan, each reading the code again. Strongest isolation, highest cost in time and tokens. Measure one real task before fixing the plan format around it.
 4. **Hosting.** The endpoints the Workbench needs exist (`POST /v1/entities/{id}/commands`, `GET /v1/entities`, `GET /v1/commands/{id}`), but only on Postgres or Mongo with Keycloak. Running them on the FileSystem store needs the Shokunin work in "Where the code lives". Until WorkflowCore persists to disk, a host crash loses in-flight judge activities, and the prototype's crash pass condition fails.
 5. **A lost or doubled completion.** Covered by "Kata runs in the Workbench": the outcome is kept on disk until acknowledged, intake is idempotent, and the judge step reads git, not the outcome.
