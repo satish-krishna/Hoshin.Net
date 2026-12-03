@@ -2,6 +2,8 @@
 
 Status: direction agreed by the engineer on 2026-12-02. Not approved for building. The light-track prototype in "First step" decides whether the rest goes ahead. This document describes a proposed architecture, not current behavior; `DESIGN.md` still owns how Hoshin works today.
 
+This design builds on the earlier proposal "Hoshin as steps and tracks on Shokunin" (`docs/proposals/2026-11-29-hoshin-on-shokunin.md`, branch `ccr-f208a5f7-pzq4lc`, not merged). It keeps that proposal's core (orchestration moves to Shokunin statecharts, Hoshin keeps its capability as steps) and supersedes it where the engineer has since decided differently or where Shokunin has changed. "Relation to the 2026-11-29 proposal" lists each difference.
+
 ## Intent and why
 
 Hoshin has grown too big: too many guards, too much ceremony and too many moving parts. Most of that weight is orchestration that Hoshin wrote by hand: a state machine that works out the next step (`WorkflowEngine.Next`), a runner and driver that advance it, an event runner, a hook layer that hands each step to the agent and decides when a turn may end, and a PreToolUse guard that tries to stop the agent from doing things outside its step.
@@ -26,15 +28,33 @@ The proposal: Hoshin keeps the capability no other tool provides (documents, Red
 - **C. Run on the Microsoft Agent Framework host.** Its scoped tools give step-precise enforcement without a guard. Rejected: the engineer runs Hoshin through Kata, not MAF.
 - **D. Hoshin as a Shokunin statechart (picked).** Orchestration becomes data, the guard disappears, and each step gets exact permissions. Costs a port and adds two risks described below: a second store of state next to git, and live interactive sessions inside a durable host.
 
+## Relation to the 2026-11-29 proposal
+
+| Topic | 2026-11-29 proposal | This design | Why |
+| :--- | :--- | :--- | :--- |
+| Orchestration in Shokunin, capability as steps | Yes | Same | Agreed |
+| One statechart definition per track (`hoshin-full`, `hoshin-light`) | Yes | Adopted | A new track is a new definition, not a guard on shared states |
+| Explicit `stopped`, `rejected` and `abandoned` states with `reopen`, `abandon` and `build` exits (REAL-RUN-1 F4) | Yes | Adopted | A missing exit is visible in the definition |
+| Attempt counter reset when a task's state is entered from outside the retry loop (REAL-RUN-1 F7) | Yes | Adopted | Correcting the plan mid-build must not burn attempts |
+| Who runs the agent | A harness (Claude Code plugin with thin hooks, Kata, MAF) fetches the work and posts `work.submitted`; the state parks until then | A Kata step: the state's activity launches a Kata run and waits for `kata.done` | The engineer decided Hoshin runs only through Kata; no hook path and no MAF host |
+| The guard | Stays, smaller, reading the entity's state and the work's scope | Gone; a static deny list per Kata run-spec, with judge steps as the enforcement | The engineer decided on static deny lists; each Kata step is its own session, so a fixed list per step is exact |
+| Where Hoshin's steps live | A module inside the Shokunin repository (`Shokunin.Modules.Hoshin`) | A package outside Shokunin (`Hoshin.Workflows`), consumed by a Shokunin host the way `Kata.Workflows` is | Shokunin #68 (2026-12-02) moved the Kata and Triage steps out "so Shokunin remains domain-agnostic" |
+| Accepted-document pins (`source_*_commit`) | Kept as a record; "they no longer gate anything; the state does" | They gate: every judge step reconciles the entity with git, and drift sends the change back to the document's decision state | The engineer decided git wins |
+| Who writes tests | The implementer, test first | A test step writes them from the spec against signatures the plan defines; the implementer may not change them | The engineer's decision, to stop tests being written to fit the code |
+| Hosting | Local Docker with Postgres and Keycloak | The FileSystem-backed desktop host registration (Shokunin #67, after the proposal) | Running Hoshin should not require Docker |
+| Shokunin's quarantined correctness proofs (#26, #45, #50, #52) | Must be fixed before the durable runtime is used | All four issues are closed (`docs/system-constraints.md` §4); `StaleEnterStateReadTests` still carries the `Flaky` trait pending sustained green runs | Shokunin fixed them after the proposal |
+| Multi-repository changes | One entity per repository with a parent, or one entity walking the schedule; decided in a spike | A parallel or sequential loop inside the `build` workflow; single-repository first | Flat charts defer parent and child entities (ADR-0015) |
+
 ## Design
 
 ### The entity
 
-A change is one statechart entity (`entityType: "change"`). Its data holds pointers and facts that guards need, never copies of documents:
+A change is one statechart entity. Each track is its own definition and entity type, `hoshin-full` or `hoshin-light`, versioned in Shokunin's definition catalog (ADR-0031); an entity keeps the version it was created against. Its data holds pointers and facts that guards need, never copies of documents:
 
 | Field | Meaning |
 | :--- | :--- |
-| `system`, `repos`, `track` | Which system, which repositories, `full` or `light` |
+| `system`, `repos` | Which system and which repositories |
+| `attempt`, `maxAttempts` | The current task's attempt count and its cap |
 | `branch`, `base` | The change's branch and its base |
 | `accepted.intent`, `accepted.spec`, `accepted.plan` | The commit at which each document was accepted |
 | `tasks` | Task ids, order and status summary, for the build workflow and the Workbench |
@@ -47,13 +67,13 @@ stateDiagram-v2
     [*] --> intent
     intent --> intentDecision: intent.drafted
     intentDecision --> spec: intent.accepted
-    intentDecision --> intent: intent.rejected
+    intentDecision --> intent: intent.revise
     spec --> specDecision: spec.drafted
     specDecision --> plan: spec.accepted
-    specDecision --> spec: spec.rejected
+    specDecision --> spec: spec.revise
     plan --> planDecision: plan.drafted
     planDecision --> build: plan.accepted
-    planDecision --> plan: plan.rejected
+    planDecision --> plan: plan.revise
     build --> review: build.succeeded
     build --> buildStuck: build.exhausted / task.blocked
     build --> planDecision: plan.changedAfterAccept
@@ -65,15 +85,25 @@ stateDiagram-v2
     checks --> publish: checks.passed
     baselineDecision --> checks: baseline.approved
     publish --> done: publish.succeeded
+    publish --> stopped: publish.failed
+    review --> stopped: review.high
+    stopped --> build: build
+    stopped --> plan: reopen
+    stopped --> abandoned: abandon
+    intentDecision --> rejected: intent.rejected
     done --> [*]
+    abandoned --> [*]
+    rejected --> [*]
 ```
 
-The light track is a guard on `data.track == 'light'` that starts at `plan` and skips intent and spec. Every drift event (`*.changedAfterAccept`) routes to the decision state of the document that changed; only one is drawn above.
+This is the full track (`hoshin-full`). The light track (`hoshin-light`) is a second definition that starts at one drafting state for the combined intent, spec and plan, one decision state that accepts all three, then the same build half. Every drift event (`*.changedAfterAccept`) routes to the decision state of the document that changed; only one is drawn above. `review.high` stops the change, and the engineer's `build` event with instructions sends it back to `build`, as `/hoshin:build <instructions>` does today.
+
+The attempt counter advances when a failed task is retried inside the build workflow, and resets when `build` is entered from `stopped`, `planDecision` or `buildStuck`. That reset is the fix for REAL-RUN-1 F7.
 
 ### Three kinds of step
 
 - **Kata step.** One `kata-launch` running one agent session with one work skill, one brief and a run-spec holding that step's deny list. Its outcome is the Kata run's exit and diff.
-- **Judge step.** A deterministic C# step from Hoshin's library. It validates and commits a document, observes Red or Green, runs checks, or publishes, then emits a named outcome event for the chart to route on (ADR-0016's semantic outcome events). Judge steps read git, never trust the entity alone.
+- **Judge step.** A deterministic C# step from Hoshin's library, a `SchemaStep<TInput, TOutput>` constructed through DI (ADR-0026). It validates and commits a document, observes Red or Green, runs checks, or publishes, then emits a named outcome event for the chart to route on (ADR-0016's semantic outcome events). Judge steps read git, never trust the entity alone. Activity launch is at least once (ADR-0014), so a judge that commits is idempotent on its work id and the attempt's start `HEAD`. A judge that runs builds and tests runs as an activity, never inside the dispatcher's transition (ADR-0023).
 - **Decision state.** A state with no activity that waits for an event published through the intake edge: `plan.accepted`, `baseline.approved`, `task.overridden`. It may carry a deadline (ADR-0019). The Workbench, a CLI or another client publishes the event; there is no second code path for human decisions.
 
 ### The build workflow
@@ -129,6 +159,23 @@ Kata already carries questions: the agent's `ask_user` reaches Kata's engine ove
 
 An interactive session is a live process on the Shokunin host, and a host restart kills it. That is accepted: because git wins and judge steps are idempotent, a killed run is a failed activity. The state is entered again, a fresh run starts, and it continues from what the documents and commits show. No attempt is made to make a live session durable.
 
+### Judge steps and where they come from
+
+| Step | Ported from | Emits |
+| :--- | :--- | :--- |
+| `ValidateDocumentStep` | `IntentReader`, `SpecReader`, `PlanReader`, `ReviewReader`, `CrossChecker`, the embedded schemas, `PlanBaseCheck`, `PlanPathRules` | `<doc>.drafted` or `<doc>.invalid` with problems |
+| `CommitDocumentStep`, `RecordAcceptanceStep` | `DocumentCommitter` | `<doc>.committed`, `<doc>.accepted` |
+| `ReconcileStep` (run by every judge that depends on an accepted document) | new | `<doc>.changedAfterAccept` |
+| `JudgeScaffoldStep` | new | `scaffold.passed` or `scaffold.failed` |
+| `JudgeRedStep`, `JudgeGreenStep` | `TaskEvaluator`, `RedGreenPolicy`, `TestOnlyPolicy`, `NoTestPolicy`, `RedWorktree`, `RedClassifier`, `BuildLogWriter` | `red.observed`, `task.passed`, `task.failed` |
+| `RunChecksStep` | `EventRunner` (`build.finish`), `HookConfig`, `CheckRunner`, `Baseline/` | `checks.passed`, `checks.failed`, `checks.failedOnBase` |
+| `RecordReviewStep` | `ReviewReader`, the review commit | `review.clean`, `review.findings`, `review.high` |
+| `PublishStep` | `ChangeDoneStep`, `Publisher`, `IPullRequestClient` | `publish.succeeded`, `publish.failed` |
+
+The process-isolation rules move unchanged: commands run without a shell from an allow list, secrets are stripped from child environments, and push credentials are given only to the publish step's `git push`.
+
+These steps ship as a package, `Hoshin.Workflows`, with an `AddHoshinWorkflows()` registration and a `HoshinStepTypes.All` map, the same shape as `Kata.Workflows` (`kata/dotnet`). The track definitions ship with it and are published to the host's definition catalog. Shokunin itself gains no Hoshin code.
+
 ### What happens to Hoshin's code
 
 Rough sizes from the source tree on 2026-12-02; the exact line through `Events/` has not been drawn.
@@ -147,6 +194,7 @@ Rough sizes from the source tree on 2026-12-02; the exact line through `Events/`
 3. **A cold agent session per step.** Three Kata runs per task means 18 sessions for a six-task plan, each reading the code again. Strongest isolation, highest cost in time and tokens. Measure one real task before fixing the plan format around it.
 4. **Hosting.** Hoshin is a library and a CLI today. Shokunin's service needs Postgres and Keycloak; the FileSystem-backed desktop host registration (Shokunin #67) is the target for local use.
 5. **Live sessions in a durable host.** Covered by "Interactive Kata steps": accepted, because a killed run restarts from git.
+6. **Shokunin has carried no real workload.** Its roadmap calls it test-proven, not workload-proven, and Hoshin would be its first real consumer. Expect the binding model, intake and FileSystem store to need changes during the prototype, and budget for them. The four correctness issues the 2026-11-29 proposal blocked on are closed, but the per-entity lock's regression test still carries the `Flaky` trait; the prototype's crash test is the first check that matters for Hoshin.
 
 ## First step
 
@@ -171,3 +219,5 @@ If any of these fails, revise this design before going further. Until the protot
 - Where the shared permission rules live: in `kata-sdlc` behind a CLI entry point (preferred), or in a separate document both products read.
 - Whether intent writing runs as a Kata step with interactive questions or stays an interactive Workbench session that ends at `intentDecision`.
 - Whether the scaffold check ("every body only throws") can be language-neutral, or needs a check per language.
+- Whether multi-repository changes are in the first release, or follow once both tracks work for one repository.
+- Where the decision is finally recorded: a Shokunin ADR, as the 2026-11-29 proposal suggested, or a Hoshin ADR, since Hoshin's code no longer goes into Shokunin.
