@@ -19,6 +19,9 @@ public sealed class RuntimeContractTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
+    // Long enough that a CI stall between creating an entity and submitting a command cannot let the activity finish first.
+    private static readonly TimeSpan ProbeSleep = TimeSpan.FromSeconds(5);
+
     private static void Extra(IShokuninBuilder b)
     {
         ActivityCatalog.Register(b, "probe-settle", typeof(ProbeSettle));
@@ -111,11 +114,15 @@ public sealed class RuntimeContractTests
             await Task.Delay(restartAt);
         }
 
+        var restartBegan = DateTimeOffset.UtcNow - enteredWait;
         await host.Restart();
         await host.WaitFor(id, e => In(e, "late"), Wait);
 
+        // The deadline is 10 s. Kept: it fires about 10 s after entry, whatever the restart cost.
+        // Re-armed from scratch: it cannot fire before the restart began plus the full 10 s (about 12 s or more).
         var elapsed = (await EnteredAt(host, id, "late")) - enteredWait;
-        Assert.InRange(elapsed, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(12));
+        Assert.True(elapsed >= TimeSpan.FromSeconds(9.5), $"Fired early: {elapsed}.");
+        Assert.True(elapsed < restartBegan + TimeSpan.FromSeconds(9.75), $"Fired as if re-armed for the full duration after the restart: {elapsed}, restart began at {restartBegan}.");
     }
 
     [Fact]
@@ -205,8 +212,8 @@ public sealed class RuntimeContractTests
         Assert.Equal("applied", first.Status);
         Assert.True(In(await host.Entity(id), "poked"));
 
-        // The activity's result is discarded when it completes; give its two-second sleep time to finish, then check nothing was merged.
-        await Task.Delay(TimeSpan.FromSeconds(4));
+        // The activity's result is discarded when it completes; give its five-second sleep time to finish, then check nothing was merged.
+        await Task.Delay(TimeSpan.FromSeconds(7));
         var after = await host.Entity(id);
         Assert.True(In(after, "poked"));
         Assert.Null(after["data"]!["mark"]);
@@ -302,7 +309,7 @@ public sealed class RuntimeContractTests
     {
         protected override async Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            await Task.Delay(ProbeSleep, ct);
             return ActivityResult.Raise("ok");
         }
     }
@@ -311,7 +318,7 @@ public sealed class RuntimeContractTests
     {
         protected override async Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            await Task.Delay(ProbeSleep, ct);
             return ActivityResult.Settle(new JsonObject { ["mark"] = 1 });
         }
     }
@@ -320,7 +327,7 @@ public sealed class RuntimeContractTests
     {
         protected override async Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct)
         {
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            await Task.Delay(ProbeSleep, ct);
             return ActivityResult.Settle(new JsonObject { ["key"] = "y" });
         }
     }
