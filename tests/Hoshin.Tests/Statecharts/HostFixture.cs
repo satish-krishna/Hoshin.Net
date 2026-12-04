@@ -46,16 +46,14 @@ public sealed class HostFixture : IAsyncDisposable
     public static async Task<HostFixture> Start(string? storeRoot = null, Action<IShokuninBuilder>? extra = null)
     {
         var fixture = Create(storeRoot, asProcess: false, extra);
-        await fixture.Launch();
-        return fixture;
+        return await fixture.LaunchOrDispose();
     }
 
     /// <summary>Starts <c>Hoshin.Host.dll</c> as a child process, for tests that kill the host.</summary>
     public static async Task<HostFixture> StartProcess(string? storeRoot = null)
     {
         var fixture = Create(storeRoot, asProcess: true, extra: null);
-        await fixture.Launch();
-        return fixture;
+        return await fixture.LaunchOrDispose();
     }
 
     /// <summary>Stops the host and starts it again on the same store and port.</summary>
@@ -73,10 +71,25 @@ public sealed class HostFixture : IAsyncDisposable
             throw new InvalidOperationException("Kill applies to a host started with StartProcess.");
         }
 
-        _process.Kill(entireProcessTree: true);
-        await _process.WaitForExitAsync();
-        _process.Dispose();
+        var process = _process;
         _process = null;
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            await process.WaitForExitAsync();
+        }
+        catch (InvalidOperationException)
+        {
+            // The process exited between the check and the kill; nothing is left to stop.
+        }
+        finally
+        {
+            process.Dispose();
+        }
     }
 
     public async Task<JsonObject> Entity(string id)
@@ -197,6 +210,21 @@ public sealed class HostFixture : IAsyncDisposable
         }
     }
 
+    /// <summary>Launches, and on failure releases everything the half-started fixture holds before rethrowing, because the caller never receives it.</summary>
+    private async Task<HostFixture> LaunchOrDispose()
+    {
+        try
+        {
+            await Launch();
+            return this;
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
+    }
+
     private async Task Launch()
     {
         if (_asProcess)
@@ -252,9 +280,16 @@ public sealed class HostFixture : IAsyncDisposable
     {
         if (_app is not null)
         {
-            await _app.StopAsync();
-            await _app.DisposeAsync();
+            var app = _app;
             _app = null;
+            try
+            {
+                await app.StopAsync();
+            }
+            finally
+            {
+                await app.DisposeAsync();
+            }
         }
 
         if (_process is not null)
