@@ -34,7 +34,7 @@ Out, each in a later plan: `hoshin-full`; the `fix` loop and `checks`/`baselineD
 
 - **A command the current state handles arrives mid-activity.** v0.3.0 applies it at once and discards the activity's result. Expect the charts never to rely on holding such a command. Pinned by `ChartRulesTests.Working_states_handle_no_external_event` (Task 6) and `RepoLockTests.Release_from_a_change_that_claimed_again_is_ignored` (Task 10).
 - **The host restarts while an entity waits in a Kata step with a deadline.** Expect the deadline to fire at its original time, not two hours after the restart. Pinned by `RuntimeContractTests.Deadline_survives_a_host_restart` (Task 4).
-- **`kata.done` arrives twice, late, or for an older run.** Expect the change to move once. Pinned by `LightTrackWalkTests.Duplicate_and_stale_kata_done_move_the_change_once` (Task 15).
+- **`kata.done` arrives twice, late, or for an older run.** Expect the change to move once, and a retried step to run, not be skipped by its predecessor's outcome. Pinned by `LightTrackWalkTests.Duplicate_and_stale_kata_done_move_the_change_once` and `Kept_outcome_for_a_timed_out_run_is_not_reposted_after_retry` (Task 15).
 - **The plan is edited by hand after acceptance.** Expect the next Kata step's entry, before any run is requested, to send the change to `draftDecision` and release the repository. Pinned by `RequestRunStepTests.Drift_raises_changedAfterAccept_before_requesting_a_run` (Task 8) and `LightTrackWalkTests.Hand_edit_after_accept_returns_to_draftDecision` (Task 15).
 - **A task's tests are already committed when the loop re-enters it** (after `buildStuck`). Expect it to resume at `implement`, with no second stubs commit. Pinned by `TaskStartStepTests.Committed_tests_resume_at_implement` (Task 11).
 
@@ -84,7 +84,7 @@ Every task reads this section. Names here are the contract between tasks.
 - Draft half: `draft.drafted`, `draft.invalid`, `draft.accepted` *external*, `draft.revise` *external*, `draft.rejected` *external*, `draft.changedAfterAccept`.
 - Hold: `repos.granted` *external, sent by the repository entity*; `claim`, `release` *external, sent to `hoshin-repo`*; repository outcomes `granted`, `queued`, `freed`, `handed`, `release.ignored`.
 - Loop: `task.ready`, `scaffold.passed`, `scaffold.failed`, `red.observed`, `red.failed`, `task.passed`, `task.failed`, `task.blocked`, `task.restarted` *external*. (`task.overridden` is out of scope for this plan.)
-- Kata: `kata.done` *external*, guarded `data.kata.key == data.run.key`; `<state>.timedOut` from each Kata step's deadline `"08:00:00"`.
+- Kata: `kata.done` *external*, guarded `data.kata.key == data.run.key`; `<state>.timedOut` from each Kata step's deadline `"7.00:00:00"` (7 days: it catches an abandoned run, not a Workbench closed overnight; design, "Completion is not lost").
 - After the loop: `review.clean`, `review.findings`, `review.high`, `publish.succeeded`, `publish.failed`, `build` *external*, `reopen` *external*, `abandon` *external*, `step.error`.
 
 **States of `hoshin-light`.** `draft` (Kata, interactive), `judgeDraft`, `draftDecision` (entry: release), `awaitingRepos` (entry: claim), `taskStart`, `scaffold` (Kata), `judgeScaffold`, `writeTests` (Kata), `judgeRed`, `implement` (Kata), `judgeGreen`, `buildStuck`, `review` (Kata), `judgeReview`, `publish`, `done` (terminal, entry: release), `stopped` (entry: release), `abandoned` (terminal), `rejected` (terminal). Transitions are the design's "States" and "The build loop" diagrams with the light track's single draft, plus: `judgeDraft --draft.invalid--> draft`; `review.findings` and `review.high` go to `stopped`; `stopped --build--> awaitingRepos` guarded by `data.accepted.plan` (a change stopped before acceptance cannot be built); `stopped --reopen--> draft`; `stopped --abandon--> abandoned`; `draftDecision --draft.rejected--> rejected`; every `*.timedOut`, `task.blocked`, `step.error` goes to `buildStuck` from the loop and to `stopped` elsewhere, with `stuckFrom` written. `draft.changedAfterAccept` goes to `draftDecision` from every state from `awaitingRepos` through `publish` that runs an activity, because every Kata step entry and every judge reconciles first (design, "Git wins").
@@ -274,7 +274,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 [Fact] public void Both_charts_publish_to_the_host()                    // HostFixture: publish both, no error
 [Fact] public void Every_state_is_reachable_and_every_target_exists()
 [Fact] public void Kata_step_states_wait_only_on_guarded_kata_done()
-// draft, scaffold, writeTests, implement, review: activity "request-run"; only external event "kata.done" with when == "data.kata.key == data.run.key"; a deadline "08:00:00" emitting "<state>.timedOut".
+// draft, scaffold, writeTests, implement, review: activity "request-run"; only external event "kata.done" with when == "data.kata.key == data.run.key"; a deadline "7.00:00:00" emitting "<state>.timedOut".
 [Fact] public void Working_states_handle_no_external_event()
 // in hoshin-repo, granting/queueing/releasing handle only their activity outcomes; free and held have no activity.
 // in hoshin-light, judge and task-start states handle only activity outcomes and step.error.
@@ -471,6 +471,8 @@ A scripted stand-in for the Workbench drives one change through the real host, s
 // branch log, oldest first: docs draft (master), then per task: test, work (no stubs when no signatures); review doc committed; PR recorded; repo entity "free".
 [Fact] public async Task Hand_edit_after_accept_returns_to_draftDecision()
 [Fact] public async Task Duplicate_and_stale_kata_done_move_the_change_once()
+[Fact] public async Task Kept_outcome_for_a_timed_out_run_is_not_reposted_after_retry()
+// writeTests times out into buildStuck with run.key = k1 and no kata.done; ScriptedWorkbench "restarts" holding k1's outcome on disk; it reads the entity, finds it not settled in writeTests with run.key == k1, marks k1 delivered without posting; then task.restarted; the new request (k2) is run and judged. Also pins the race the rule prevents: posting k1 while the re-entered request is still being written applies (guard sees the old run.key), so the rule is needed.
 [Fact] public async Task Host_restart_while_waiting_on_a_run_keeps_the_request()
 // Restart() while in writeTests: the pending query still returns the same run.key; the walk completes.
 [Fact] public async Task Host_killed_mid_judge_commits_once()
@@ -510,8 +512,8 @@ These tasks change `D:\workspaces\kata` and follow its own `CLAUDE.md`, `CONTRIB
 ### Task 19: Deliver `kata.done` and the engineer's decisions
 
 - Where: `app/src-tauri/src/runs.rs`, `history.rs`, and the change page in `app/src/`.
-- Behavior: write the outcome (the `KataOutcome` contract) to disk before posting; post with `commandId = run.key`; poll until not `pending`; mark delivered on `applied`, `dropped_stale` or `dropped_unhandled`; redeliver undelivered outcomes on start with the same bytes. The change page reads the entity and its transitions, shows the draft, and sends `draft.accepted` with the three blob ids it displayed, or `draft.revise` with a note; `buildStuck` offers `task.restarted`, `stopped` offers `build` with instructions and `abandon`. For `hoshin-light` changes, `coordinator`, `offer` and `round` are switched off.
-- Tests: `outcome_is_on_disk_before_post`, `pending_is_polled_not_resent`, `redelivery_after_crash_sends_the_same_bytes`, `accept_sends_the_blob_ids_shown`, `sequencing_is_off_for_statechart_changes`.
+- Behavior: write the outcome (the `KataOutcome` contract) to disk before posting; post with `commandId = run.key`; poll until not `pending`; mark delivered on `applied`, `dropped_stale` or `dropped_unhandled`. On start, before accepting any command from the engineer, go through each undelivered outcome. Re-post it with the same bytes only if its key equals the entity's current `run.key` and the entity is `waitingOnHuman` in that Kata step's state. Otherwise mark it delivered without posting (design, "Completion is not lost": before a re-entered request settles, the previous run's key still passes the guard). The change page reads the entity and its transitions, shows the draft, and sends `draft.accepted` with the three blob ids it displayed, or `draft.revise` with a note; `buildStuck` offers `task.restarted`, `stopped` offers `build` with instructions and `abandon`. For `hoshin-light` changes, `coordinator`, `offer` and `round` are switched off.
+- Tests: `outcome_is_on_disk_before_post`, `pending_is_polled_not_resent`, `redelivery_after_crash_sends_the_same_bytes`, `kept_outcome_is_not_reposted_when_run_key_moved_on`, `startup_reposts_finish_before_engineer_commands`, `accept_sends_the_blob_ids_shown`, `sequencing_is_off_for_statechart_changes`.
 
 ## Part C: Acceptance
 
@@ -525,6 +527,6 @@ Done by the engineer, with a session recording the evidence in `docs/review/LIGH
 - [ ] Closing the Workbench during a Kata step and opening it again leads to a fresh run that continues from git, with no duplicate commits.
 - [ ] Killing the Workbench after a run ends, before `kata.done` is acknowledged, leads to the outcome being published on the next start and the change moving on once.
 
-Deadline recovery is not repeated here: with an eight-hour deadline it would take a day, and Task 4 proves it on the same host.
+Deadline recovery is not repeated here: with a seven-day deadline it would take a week, and Task 4 proves it on the same host.
 
 If any fails, revise the design before the `hoshin-full` plan is written.
