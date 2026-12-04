@@ -4,6 +4,8 @@
     <RootNamespace>Hoshin.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- Corvus.Text.Json arrives transitively through Hoshin.Workflows and ships its analyzers with it; its UTF-8 literal style rule is not a rule for the existing tests. -->
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +19,8 @@
     <ProjectReference Include="..\..\src\Hoshin.Workflow\Hoshin.Workflow.csproj" />
     <ProjectReference Include="..\..\src\Hoshin.Cli\Hoshin.Cli.csproj" />
     <ProjectReference Include="..\..\src\Hoshin.Agents\Hoshin.Agents.csproj" />
+    <ProjectReference Include="..\..\src\Hoshin.Workflows\Hoshin.Workflows.csproj" />
+    <ProjectReference Include="..\..\src\Hoshin.Host\Hoshin.Host.csproj" />
   </ItemGroup>
 
   <ItemGroup>

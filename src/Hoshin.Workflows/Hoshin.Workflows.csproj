@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Hoshin.Workflows</RootNamespace>
+    <AssemblyName>Hoshin.Workflows</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <Description>Shokunin statechart path for Hoshin.Net: activity steps, briefs and the light-track definitions.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hoshin.Workflow\Hoshin.Workflow.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Shokunin.Workflows" Version="$(ShokuninVersion)" />
+    <PackageReference Include="Shokunin.Hosting" Version="$(ShokuninVersion)" />
+  </ItemGroup>
+
+</Project>

@@ -97,9 +97,15 @@ jobs:
           node-version: "22"
 
       - name: Build solution (warnings as errors)
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet build Hoshin.sln --configuration Release -p:TreatWarningsAsErrors=true
 
       - name: Run unit, state-machine, and dual-harness hook tests
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet test tests/Hoshin.Tests/Hoshin.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName!~BlackBoxConformanceTests" --logger "trx;LogFileName=unit-${{ matrix.os }}.trx"
 
       - name: Upload unit test results
@@ -135,6 +141,8 @@ jobs:
         run: dotnet build Hoshin.sln --configuration Release
 
       - name: Run all 44 black-box CLI conformance suites
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet test tests/Hoshin.Tests/Hoshin.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~BlackBoxConformanceTests" --logger "trx;LogFileName=blackbox-${{ matrix.os }}.trx"
 
       - name: Upload black-box test results
@@ -175,9 +183,13 @@ jobs:
           python -m pip install --upgrade pip diff-cover
 
       - name: Build solution (Debug for accurate PDB sequence points)
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet build Hoshin.sln --configuration Debug
 
       - name: Collect full suite coverage (unit + black-box child processes)
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet-coverage collect -f cobertura -o coverage.cobertura.xml "dotnet test tests/Hoshin.Tests/Hoshin.Tests.csproj --configuration Debug --no-build"
 
       - name: Gate changed lines in src/ at >= 90%
@@ -210,6 +222,8 @@ jobs:
 
       - name: Build portable CLI, NuGet package, Claude Code plugin, and Antigravity bundle
         shell: pwsh
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: ./packaging/package.ps1 -Configuration Release
 
       - name: Upload release artifacts

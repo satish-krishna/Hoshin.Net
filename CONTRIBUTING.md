@@ -147,6 +147,8 @@ These come from `AGENTS.md`, and they are tested where possible.
 - **T8. Frozen fixtures.** Files under `tests/Hoshin.Tests/Fixtures/` are never edited to make a test pass. A new real document gets a new fixture.
 - **T9. Both operating systems.** Tests pass on Linux and Windows. A test that can't run on one OS says why, in its skip reason. That is allowed only for genuinely OS-specific behavior, never as a way to get green. **[CI]**
 
+Building needs a GitHub token. `Hoshin.Workflows` and `Hoshin.Host` reference Shokunin packages from the private GitHub Packages feed, and `nuget.config` reads the token from the `SHOKUNIN_NUGET_TOKEN` environment variable. Create a classic personal access token with the `read:packages` scope and set it in your environment before you restore, build or test. Never put the token in a file. CI reads it from the `SHOKUNIN_NUGET_TOKEN` repository secret.
+
 To run the tests:
 
 ```bash
