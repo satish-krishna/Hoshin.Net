@@ -618,8 +618,29 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     public string? RemoteUrl(string dir, string remote) =>
         Out(dir, ["remote", "get-url", remote]);
 
-    public string? BlobId(string dir, string rev, string path) =>
-        Out(dir, ["--literal-pathspecs", "rev-parse", "--verify", "--quiet", $"{rev}:{path}"]);
+    public string? BlobId(string dir, string rev, string path)
+    {
+        string Detail(GitResult r) => (string.IsNullOrEmpty(r.Stderr) ? r.Stdout : r.Stderr).Trim();
+
+        var tree = Run(dir, ["rev-parse", "--verify", "--quiet", $"{rev}^{{tree}}"]);
+        if (!tree.Ok)
+        {
+            throw new CouldNotRunException($"cannot resolve '{rev}' in {dir}: {Detail(tree)}");
+        }
+
+        var blob = Run(dir, ["--literal-pathspecs", "rev-parse", "--verify", "--quiet", $"{rev}:{path}"]);
+        if (blob.Ok)
+        {
+            return blob.Stdout.Trim();
+        }
+
+        if (blob.Status == 1 && string.IsNullOrWhiteSpace(blob.Stderr))
+        {
+            return null;
+        }
+
+        throw new CouldNotRunException($"git rev-parse {rev}:{path} failed in {dir}: {Detail(blob)}");
+    }
 
     public string PorcelainStatusZ(string dir)
     {

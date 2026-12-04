@@ -9,8 +9,11 @@ namespace Hoshin.Workflows.Git;
 /// </summary>
 public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches branches, IGitCommitter committer)
 {
-    /// <summary>The blob id of <paramref name="path"/> at <paramref name="rev"/>, or null when the path is absent there.</summary>
-    public string? BlobAt(string repo, string rev, string path) => status.BlobId(repo, rev, path);
+    /// <summary>
+    /// The blob id of <paramref name="path"/> (backslashes become slashes, a trailing slash is dropped) at <paramref name="rev"/>, or null when the path is absent at a rev that exists.
+    /// An unreadable repository or an unknown rev throws, so a broken read is never mistaken for a missing document.
+    /// </summary>
+    public string? BlobAt(string repo, string rev, string path) => status.BlobId(repo, rev, path.Replace('\\', '/').TrimEnd('/'));
 
     /// <summary>The commit at the tip of local <paramref name="branch"/>, or null when the branch does not exist.</summary>
     public string? Tip(string repo, string branch) => query.CommitOf(repo, $"refs/heads/{branch}");
@@ -40,13 +43,18 @@ public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches b
     /// <summary>Creates <paramref name="branch"/> at <paramref name="fromRef"/> when it is missing. Never checks it out; an existing branch is left as it is.</summary>
     public void EnsureBranch(string repo, string branch, string fromRef)
     {
+        if (branch.StartsWith('-') || fromRef.StartsWith('-'))
+        {
+            throw new ArgumentException($"refusing branch '{branch}' from '{fromRef}': a name starting with '-' would be read as a git option");
+        }
+
         if (branches.HasLocalBranch(repo, branch))
         {
             return;
         }
 
         var created = committer.CreateBranch(repo, branch, fromRef);
-        if (!created.Ok)
+        if (!created.Ok && !branches.HasLocalBranch(repo, branch))
         {
             throw new CouldNotRunException($"cannot create branch '{branch}' from '{fromRef}' in {repo}: {(string.IsNullOrEmpty(created.Stderr) ? created.Stdout : created.Stderr).Trim()}");
         }

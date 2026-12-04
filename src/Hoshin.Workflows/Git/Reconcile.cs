@@ -26,7 +26,7 @@ public sealed class Reconcile(ChangeGit git)
 
         var repo = ctx.Str("masterRepo");
         var branch = ctx.Str("masterBranch");
-        var dir = ctx.Str("changeDir");
+        var dir = ctx.Str("changeDir").Replace('\\', '/').TrimEnd('/');
         foreach (var doc in Documents)
         {
             var acceptedId = accepted[doc] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) ? s : null;

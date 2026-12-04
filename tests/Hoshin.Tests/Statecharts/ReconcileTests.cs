@@ -191,6 +191,73 @@ public sealed class ReconcileTests : IDisposable
     }
 
     [Fact]
+    public void A_nonexistent_repo_throws_instead_of_reporting_drift()
+    {
+        var ctx = Context();
+        ctx.Data["masterRepo"] = Path.Combine(_tmp.Path, "no-such-repo");
+
+        Assert.ThrowsAny<Exception>(() => _reconcile.DriftEvent(ctx));
+    }
+
+    [Fact]
+    public void A_nonexistent_rev_throws_instead_of_reporting_drift()
+    {
+        var ctx = Context();
+        ctx.Data["masterBranch"] = "no-such-branch";
+
+        Assert.Throws<Hoshin.Workflow.Common.CouldNotRunException>(() => _reconcile.DriftEvent(ctx));
+    }
+
+    [Fact]
+    public void A_backslash_or_trailing_slash_changeDir_is_normalized()
+    {
+        var ctx = Context();
+        ctx.Data["changeDir"] = ChangeDir.Replace('/', '\\') + "\\";
+
+        Assert.Null(_reconcile.DriftEvent(ctx));
+    }
+
+    [Fact]
+    public void EnsureBranch_rejects_names_git_would_read_as_options()
+    {
+        Assert.Throws<ArgumentException>(() => _git.EnsureBranch(_master, "-x", "main"));
+        Assert.Throws<ArgumentException>(() => _git.EnsureBranch(_master, "fix/x", "-x"));
+        Assert.Null(_git.Tip(_master, "-x"));
+    }
+
+    [Fact]
+    public void EnsureBranch_rejects_a_name_git_refuses()
+    {
+        Assert.Throws<Hoshin.Workflow.Common.CouldNotRunException>(() => _git.EnsureBranch(_master, "bad..name", "main"));
+    }
+
+    [Fact]
+    public void EnsureBranch_returns_quietly_when_a_concurrent_launch_created_the_branch()
+    {
+        var racing = new RacingCommitter(_client, _master);
+        var git = new ChangeGit(_client, _client, _client, racing);
+
+        git.EnsureBranch(_master, "fix/race", "main");
+
+        Assert.NotNull(git.Tip(_master, "fix/race"));
+    }
+
+    private sealed class RacingCommitter(IGitCommitter inner, string repo) : IGitCommitter
+    {
+        public GitCommitOutcome CommitPaths(string dir, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs) => inner.CommitPaths(dir, paths, paragraphs);
+
+        public GitResult ResetMixed(string dir, string rev) => inner.ResetMixed(dir, rev);
+
+        public GitResult Push(string dir, string remote, string refSpec) => inner.Push(dir, remote, refSpec);
+
+        public GitResult CreateBranch(string dir, string branch, string fromRef)
+        {
+            inner.CreateBranch(repo, branch, fromRef);
+            return inner.CreateBranch(dir, branch, fromRef);
+        }
+    }
+
+    [Fact]
     public void ProcessGitClient_creates_a_branch_and_reads_a_blob_id()
     {
         var created = _client.CreateBranch(_master, "side", "main");
