@@ -83,15 +83,17 @@ Every task reads this section. Names here are the contract between tasks.
 
 - Draft half: `draft.drafted`, `draft.invalid`, `draft.accepted` *external*, `draft.revise` *external*, `draft.rejected` *external*, `draft.changedAfterAccept`.
 - Hold: `repos.granted` *external, sent by the repository entity*; `claim`, `release` *external, sent to `hoshin-repo`*; repository outcomes `granted`, `queued`, `freed`, `handed`, `release.ignored`.
-- Loop: `task.ready`, `scaffold.passed`, `scaffold.failed`, `red.observed`, `red.failed`, `task.passed`, `task.failed`, `task.blocked`, `task.overridden` *external*, `task.restarted` *external*.
+- Loop: `task.ready`, `scaffold.passed`, `scaffold.failed`, `red.observed`, `red.failed`, `task.passed`, `task.failed`, `task.blocked`, `task.restarted` *external*. (`task.overridden` is out of scope for this plan.)
 - Kata: `kata.done` *external*, guarded `data.kata.key == data.run.key`; `<state>.timedOut` from each Kata step's deadline `"08:00:00"`.
-- After the loop: `review.clean`, `review.findings`, `review.high`, `publish.succeeded`, `publish.failed`, `build` *external*, `abandon` *external*, `step.error`.
+- After the loop: `review.clean`, `review.findings`, `review.high`, `publish.succeeded`, `publish.failed`, `build` *external*, `reopen` *external*, `abandon` *external*, `step.error`.
 
-**States of `hoshin-light`.** `draft` (Kata, interactive), `judgeDraft`, `draftDecision` (entry: release), `awaitingRepos` (entry: claim), `taskStart`, `scaffold` (Kata), `judgeScaffold`, `writeTests` (Kata), `judgeRed`, `implement` (Kata), `judgeGreen`, `buildStuck`, `review` (Kata), `judgeReview`, `publish`, `done` (terminal, entry: release), `stopped` (entry: release), `abandoned` (terminal), `rejected` (terminal). Transitions are the design's "States" and "The build loop" diagrams with the light track's single draft, plus: `judgeDraft --draft.invalid--> draft`; `review.findings` and `review.high` go to `stopped`; `stopped --build--> awaitingRepos`; `stopped --abandon--> abandoned`; `draftDecision --draft.rejected--> rejected`; every `*.timedOut`, `task.blocked`, `step.error` goes to `buildStuck` from the loop and to `stopped` elsewhere, with `stuckFrom` written.
+**States of `hoshin-light`.** `draft` (Kata, interactive), `judgeDraft`, `draftDecision` (entry: release), `awaitingRepos` (entry: claim), `taskStart`, `scaffold` (Kata), `judgeScaffold`, `writeTests` (Kata), `judgeRed`, `implement` (Kata), `judgeGreen`, `buildStuck`, `review` (Kata), `judgeReview`, `publish`, `done` (terminal, entry: release), `stopped` (entry: release), `abandoned` (terminal), `rejected` (terminal). Transitions are the design's "States" and "The build loop" diagrams with the light track's single draft, plus: `judgeDraft --draft.invalid--> draft`; `review.findings` and `review.high` go to `stopped`; `stopped --build--> awaitingRepos` guarded by `data.accepted.plan` (a change stopped before acceptance cannot be built); `stopped --reopen--> draft`; `stopped --abandon--> abandoned`; `draftDecision --draft.rejected--> rejected`; every `*.timedOut`, `task.blocked`, `step.error` goes to `buildStuck` from the loop and to `stopped` elsewhere, with `stuckFrom` written. `draft.changedAfterAccept` goes to `draftDecision` from every state from `awaitingRepos` through `publish` that runs an activity, because every Kata step entry and every judge reconciles first (design, "Git wins").
+
+**Branches.** The product branch `branch` is created from `base` by `task-start` when it does not exist (by ref, `git branch <branch> <base>`; never a checkout). Draft and review runs work in `masterRepo` on `masterBranch`; scaffold, write-tests and implement runs work in `repo` on `branch`. Every step that commits first checks that the working tree it commits in is on the expected branch (`masterBranch` or `branch`) and raises `step.error` otherwise, as the prototype's judge did.
 
 **Activity ids** (logical step names, also the single-step workflow ids): `request-run`, `judge-draft`, `claim-repos`, `release-repos`, `task-start`, `judge-scaffold`, `judge-red`, `judge-green`, `judge-review`, `publish`, `repo-grant`, `repo-queue`, `repo-release`. Each Kata step state uses `request-run`; the step it requests is the state's name, read from the entity's current state.
 
-**Command ids between entities:** `claim-<repoEntity>-<change>-<seq>`, `release-<repoEntity>-<change>-<seq>`, `grant-<repoEntity>-<change>-<seq>`, where `seq` is the sender's launch epoch. One id per command; no retry loop. `pending` is accepted; `dropped_unhandled` from a release means there was nothing to release.
+**Command ids between entities:** `claim-<repoEntity>-<change>-<seq>`, `release-<repoEntity>-<change>-<seq>`, `grant-<repoEntity>-<change>-<seq>`, where `seq` is the sender's launch epoch. One id per command; no retry loop. In process, `CommandStatus.Pending`, `InFlight` and `Deferred` (all wire `pending`) and `Applied` are accepted; `DroppedUnhandled` from a release means there was nothing to release.
 
 ---
 
@@ -101,7 +103,7 @@ Every task reads this section. Names here are the contract between tasks.
 
 **Files:**
 - Create: `nuget.config`, `src/Hoshin.Workflows/Hoshin.Workflows.csproj`, `src/Hoshin.Host/Hoshin.Host.csproj`, `src/Hoshin.Host/Program.cs` (empty `WebApplication` that runs), `tests/Hoshin.Tests/Statecharts/ProjectWiringTests.cs`
-- Modify: `Directory.Build.props` (add `<ShokuninVersion>0.3.0</ShokuninVersion>`), `Hoshin.sln`, `tests/Hoshin.Tests/Hoshin.Tests.csproj` (reference both projects), `.github/workflows/ci.yml` (every job that restores gets `env: SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}`), `packaging/package.ps1` only if it packs every `src/` project (then exclude `Hoshin.Host`), `CONTRIBUTING.md` (one paragraph: the token every builder needs)
+- Modify: `Directory.Build.props` (add `<ShokuninVersion>0.3.0</ShokuninVersion>`), `Hoshin.sln`, `tests/Hoshin.Tests/Hoshin.Tests.csproj` (reference both projects), `.github/workflows/ci.yml` (every job that restores gets `env: SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}`), `packaging/package.ps1` only if it packs every `src/` project (then exclude `Hoshin.Host`), `CONTRIBUTING.md` (one paragraph: the token every builder needs), `AGENTS.md` (invariant 2 gains one sentence: the activity steps in `Hoshin.Workflows` judge and commit work for the Shokunin statechart path, which does not run through the driver; invariant 1 is unchanged)
 
 **Prerequisite the engineer does by hand:** create a classic PAT with `read:packages` and store it as the Hoshin.Net repository secret `SHOKUNIN_NUGET_TOKEN`, and set the same variable locally. The task's PR cannot pass CI without it.
 
@@ -139,8 +141,8 @@ Every task reads this section. Names here are the contract between tasks.
 - Consumes: Task 1's projects.
 - Produces:
   - `public sealed record HoshinHostOptions(string StoreRoot, string Token, int Port);`
-  - `public static class HoshinHostFactory { public static Task<WebApplication> Build(HoshinHostOptions options, Action<IShokuninBuilder>? extra = null); }` composes `AddShokuninWeb` with `UseFileSystemPersistence(StoreRoot)`, `UseLocalTokenAuth(Token, actor: "user:workbench")`, `AddHoshinWorkflows()`, and `extra` (tests register probe steps through it); URL `http://127.0.0.1:{Port}`; calls `InitializeShokuninSchemaAsync`. `Program.cs` reads `Hoshin:StoreRoot`, `Hoshin:Port` and the token from the `HOSHIN_HOST_TOKEN` environment variable, and exits with code 2 and a message on stderr when any is missing.
-  - `HostFixture : IAsyncDisposable` in tests: `static Task<HostFixture> Start(string? storeRoot = null, Action<IShokuninBuilder>? extra = null)`, `HttpClient Client` (authorized), `string StoreRoot`, `Task Restart()` (stops and starts on the same store and port), `Task<JsonObject> Entity(string id)`, `Task<string> Command(string entityId, string commandId, string evt, JsonObject payload)` returning the wire status, `Task<JsonObject> WaitFor(string id, Func<JsonObject,bool> until, TimeSpan timeout)`, `Task PublishDefinition(string json)`. Free port from a `TcpListener` on port 0.
+  - `public static class HoshinHostFactory { public static Task<WebApplication> Build(HoshinHostOptions options, Action<IShokuninBuilder>? extra = null); }` composes `AddShokuninWeb` with `UseFileSystemPersistence(StoreRoot)`, `UseLocalTokenAuth(Token, actor: "user:workbench")`, `AddHoshinWorkflows()`, and `extra` (tests register probe steps through it); URL `http://127.0.0.1:{Port}`; calls `InitializeShokuninSchemaAsync`. `Program.cs` reads `Hoshin:StoreRoot`, `Hoshin:Port` and the token from the `HOSHIN_HOST_TOKEN` environment variable, and exits with code 2 and a message on stderr when any is missing. Keep `Program.cs` to option parsing plus one call into `HoshinHostFactory`, so the changed-line coverage gate is met by the factory's tests.
+  - `HostFixture : IAsyncDisposable` in tests: `static Task<HostFixture> Start(string? storeRoot = null, Action<IShokuninBuilder>? extra = null)`, `HttpClient Client` (authorized), `string StoreRoot`, `Task Restart()` (stops and starts on the same store and port), `Task<JsonObject> Entity(string id)`, `Task<string> Command(string entityId, string commandId, string evt, JsonObject payload)` returning the wire status, `Task<JsonObject> WaitFor(string id, Func<JsonObject,bool> until, TimeSpan timeout)`, `Task PublishDefinition(string json)`. Free port from a `TcpListener` on port 0. A second mode, `HostFixture.StartProcess(...)`, runs `Hoshin.Host.dll` as a child process with the same API plus `Task Kill()` (process tree kill, no graceful shutdown), for the crash tests in Task 15.
 
 - [ ] **Step 1: Write the failing tests** in `HostTests`:
 
@@ -167,9 +169,9 @@ Every task reads this section. Names here are the contract between tasks.
 - Produces:
   - `public sealed record ActivityResult(string? Event, JsonObject? Payload)` with `static ActivityResult Raise(string evt, JsonObject? payload = null)` and `static ActivityResult Settle(JsonObject? payload = null)`.
   - `public sealed class ActivityContext { string EntityId; long Seq; string State; JsonObject Data; string Str(string); string? OptStr(string); int Int(string, int fallback = 0); JsonObject? Obj(string); }`
-  - `public abstract class ActivityStep { protected abstract Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct); }` deriving from Shokunin's step base. A thrown exception becomes `Raise("step.error", { lastError = "<Type>: <message>", stuckFrom = <state> })`, as `PocStep` does, so an entity never goes `Failed`. `Settle` completes with no event, which v0.3.0 turns into `activity.settled`.
+  - `public abstract class ActivityStep { protected abstract Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct); }` deriving from Shokunin's step base. The launch seed holds only `entityId` and `data`: `Seq` comes from `ctx.Workflow.Reference` through `ActivityConventions.TryParseReference`, and `State` from `IEntityStore.Load(entityId)` (the state the activity was launched for, since the activity runs before any later transition can be applied to it, except a handled external command, whose result the epoch gate discards anyway). A thrown exception is logged and becomes `Raise("step.error", { lastError = "<Type>: <message>", stuckFrom = <state> })`, as `PocStep` does, so an entity never goes `Failed`; the log call also satisfies `ArchitectureTests`' silent-catch rule. `Settle` completes with no event (absent or JSON null), which v0.3.0 turns into `activity.settled`.
   - `ActivityCatalog.Register(IShokuninBuilder b, string id, Type step)` records the pair, calls `b.AddStep(id, step)`, and publishes a single-step workflow definition with that id on host start when the catalog does not already hold it. `AddHoshinWorkflows()` calls it for every activity id in "Shared decisions" as their tasks add them.
-- Decision the implementer must not change: build on Shokunin's `SchemaStep<TInput,TOutput>` with output merged at the root, writing `event` only when non-null. If the catalog loader refuses that shape, or a null `event` is serialized, stop and report it as a Shokunin defect; do not fall back to the prototype's hand registration.
+- Decision the implementer must not change: build on Shokunin's `SchemaStep<TInput,TOutput>` with output merged at the root. If the catalog loader refuses that shape, stop and report it as a Shokunin defect; do not fall back to the prototype's hand registration.
 
 - [ ] **Step 1: Write the failing tests.** Each publishes a probe chart (`probe` entity type, states `a` with activity `probe-settle` or `probe-raise`, `b`) and registers probe steps through `extra`:
 
@@ -279,6 +281,8 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 [Fact] public void Release_runs_on_entry_to_done_stopped_and_draftDecision()
 [Fact] public void Holding_states_are_the_ones_the_repo_lock_checks()
 // the set of hoshin-light states from awaitingRepos through publish, plus buildStuck, equals HoldingStates.Light (Task 10 reads the same constant).
+[Fact] public void Build_from_stopped_requires_an_accepted_plan()     // stopped's "build" guard reads data.accepted.plan; "reopen" goes to draft
+[Fact] public void Every_activity_state_after_acceptance_routes_drift_to_draftDecision()
 [Fact] public void Accept_requires_all_three_blob_ids()
 // draft.accepted's guard requires accepted.intent, accepted.spec and accepted.plan in the payload-merged data.
 ```
@@ -292,14 +296,15 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 
 **Files:**
 - Create: `src/Hoshin.Workflows/Git/ChangeGit.cs`, `src/Hoshin.Workflows/Git/Reconcile.cs`, `tests/Hoshin.Tests/Statecharts/ReconcileTests.cs`
+- Modify: `src/Hoshin.Workflow/Git/GitRoles.cs` and its process-backed implementation (one branch-creation method)
 
 **Interfaces:**
 - Consumes: `IGitQuery`, `IGitStatus`, `IGitCommitter` from `Hoshin.Workflow.Git` (their existing process-backed implementations, through constructor injection).
 - Produces:
-  - `public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitCommitter committer)` with `string? BlobAt(string repo, string rev, string path)` (`rev:path` blob id, `null` when absent), `string? Tip(string repo, string branch)`, `IReadOnlyList<string> ChangedFiles(string repo, string from, string to)`, `GitCommitOutcome Commit(string repo, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs)`. Every read is by ref; none switches a checkout.
+  - `public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitCommitter committer)` with `string? BlobAt(string repo, string rev, string path)` (`rev:path` blob id, `null` when absent), `string? Tip(string repo, string branch)`, `IReadOnlyList<string> ChangedFiles(string repo, string from, string to)`, `GitCommitOutcome Commit(string repo, string expectedBranch, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs)` (refuses, with a problem naming both branches, when the working tree is not on `expectedBranch`), `string? CurrentBranch(string repo)`, and `void EnsureBranch(string repo, string branch, string fromRef)` (`git branch <branch> <fromRef>` when the branch is missing; no checkout). The existing git roles have no branch-creation call, so add the smallest one to `Hoshin.Workflow.Git` (a new role method with a process-backed implementation and a test) rather than shelling out from `Hoshin.Workflows`. Every read is by ref; nothing here switches a checkout.
   - `public sealed class Reconcile(ChangeGit git)` with `string? DriftEvent(ActivityContext ctx)` returning `"draft.changedAfterAccept"` when any of `accepted.intent|spec|plan` differs from `BlobAt(masterRepo, masterBranch, changeDir + "/<doc>.md")`, else `null`. Before acceptance (no `accepted`), always `null`.
 
-- [ ] **Step 1: Write the failing tests** on real temporary repositories (`TestWorkspaceHelper`): `No_drift_when_blobs_match`, `Hand_edit_after_accept_is_drift` (commit an edit to `plan.md` on `masterBranch`: event `draft.changedAfterAccept`), `Uncommitted_edit_is_not_drift` (git wins means committed facts), `Reads_do_not_switch_the_checkout` (checkout on another branch before and after: unchanged).
+- [ ] **Step 1: Write the failing tests** on real temporary repositories (`TestWorkspaceHelper`): `No_drift_when_blobs_match`, `Hand_edit_after_accept_is_drift` (commit an edit to `plan.md` on `masterBranch`: event `draft.changedAfterAccept`), `Uncommitted_edit_is_not_drift` (git wins means committed facts), `Reads_do_not_switch_the_checkout` (checkout on another branch before and after: unchanged), `EnsureBranch_creates_a_missing_branch_without_checkout`, `Commit_refuses_the_wrong_branch`.
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.ReconcileTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the filter. Expected: PASS.
@@ -315,7 +320,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 - Produces:
   - `public sealed record RunRequest(string Key, KataStep Step, string Repo, string Branch, string Head, string Skill, string Brief, IReadOnlyList<string> DenyPaths, bool Interactive);` with `public enum KataStep { Draft, Scaffold, WriteTests, Implement, Review }` (wire: camelCase string).
   - `public sealed record KataOutcome(string Key, int ExitCode, bool Asked, string? Summary);`
-  - `RequestRunStep` (activity `request-run`): first `Reconcile.DriftEvent`; on drift `Raise` it. Otherwise `Settle({ run = RunRequest })` with `Key = $"{entity}-{step}-{taskIndex}-{attempt}-{seq}".ToLowerInvariant()`, `Head = Tip(repo, branch)` (or of `masterRepo`/`masterBranch` for `draft`), `Interactive` true only for `draft`, `Skill` = `fix` for draft, `scaffold`/`write-tests`/`implement`/`review` otherwise (until the skill split lands, `scaffold` and `write-tests` map to `implement` with the brief naming the step), `DenyPaths` as the prototype's briefs: scaffold denies the task's test files, write-tests the task's production files, implement the task's test files and every test file of earlier tasks.
+  - `RequestRunStep` (activity `request-run`): first `Reconcile.DriftEvent`; on drift `Raise` it. Otherwise `Settle({ run = RunRequest })` with `Key = $"{entity}-{step}-{taskIndex}-{attempt}-{seq}".ToLowerInvariant()`; `Repo`/`Branch` = `masterRepo`/`masterBranch` for `draft` and `review`, and `repo`/`branch` for the three build steps; `Head = Tip(Repo, Branch)`; a missing tip is `step.error`, never a null `Head`; `Interactive` true only for `draft`, `Skill` = `fix` for draft, `scaffold`/`write-tests`/`implement`/`review` otherwise (until the skill split lands, `scaffold` and `write-tests` map to `implement` with the brief naming the step), `DenyPaths` as the prototype's briefs: scaffold denies the task's test files, write-tests the task's production files, implement the task's test files and every test file of earlier tasks.
   - `RunBriefs.For(KataStep step, ActivityContext ctx, ParsedTask? task) : string`, ported from the prototype's `RequestRunSteps.cs` briefs and today's `WorkflowBriefs`, without any "never commit" or permission text (the run-spec owns what is allowed; design "Skills").
 
 - [ ] **Step 1: Write the failing tests:**
@@ -324,6 +329,8 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 [Fact] public async Task Request_settles_with_a_lowercase_key_and_the_branch_tip()
 [Fact] public async Task Drift_raises_changedAfterAccept_before_requesting_a_run()   // no run written
 [Fact] public async Task Only_draft_may_ask()
+[Fact] public async Task Draft_and_review_run_in_the_master_repository()   // Repo == masterRepo, Branch == masterBranch
+[Fact] public async Task Build_steps_run_on_the_change_branch()
 [Fact] public async Task Implement_denies_this_and_earlier_tasks_test_files()
 [Fact] public async Task Relaunch_with_the_same_seq_writes_the_same_request()          // idempotent
 [Fact] public void Request_and_outcome_match_their_schemas_and_golden_files()
@@ -344,7 +351,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 - Consumes: `IntentReader`, `SpecReader`, `PlanReader`, `CrossChecker`, `PlanBaseCheck`, `ChangeGit`.
 - Produces: activity `judge-draft`. Reads the three documents from the master working tree's `changeDir`, validates them with the readers and `CrossChecker` (the checks `DocumentCommitter.CommitDocument` runs, minus ledger writes), and on success commits them on `masterBranch` in one commit `docs(<change>): draft intent, spec and plan`, then `Raise("draft.drafted", { problems = [] })`. Problems give `Raise("draft.invalid", { problems })` and no commit. A run whose `kata.asked` is true is allowed (draft may ask). Idempotent: when the committed blobs already equal the working files, no new commit.
 
-- [ ] **Step 1: Write the failing tests:** `Valid_draft_is_committed_once` (run twice: one commit), `Invalid_plan_reports_problems_and_commits_nothing`, `Cross_check_failure_is_a_problem` (a scenario id the plan covers but the spec lacks), `Only_the_three_documents_are_committed` (a stray file in `changeDir` stays uncommitted and is reported).
+- [ ] **Step 1: Write the failing tests:** `Valid_draft_is_committed_once` (run twice: one commit), `Master_checkout_on_another_branch_is_step_error`, `Invalid_plan_reports_problems_and_commits_nothing`, `Cross_check_failure_is_a_problem` (a scenario id the plan covers but the spec lacks), `Only_the_three_documents_are_committed` (a stray file in `changeDir` stays uncommitted and is reported).
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.JudgeDraftStepTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -358,7 +365,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 **Interfaces:**
 - Consumes: `CommandSubmitter` and `IEntityStore` from Shokunin (scoped, resolved per call through `IServiceScopeFactory`), `HoldingStates.Light`.
 - Produces:
-  - `public sealed class EntityCommands` with `Task<CommandStatus> Submit(string commandId, string entityId, string evt, JsonObject? payload)` (lowercases the id; throws on refusal) and `string? StateOf(string entityId)`.
+  - `public sealed class EntityCommands` with `Task<CommandStatus> Submit(string commandId, string entityId, string evt, JsonObject? payload)` (lowercases the id; throws on refusal; returns `Pending`, `InFlight`, `Deferred`, `Applied` or `DroppedUnhandled` as accepted outcomes, per "Shared decisions") and `string? StateOf(string entityId)`.
   - Activities `claim-repos` (settles after submitting `claim`; the change waits for `repos.granted`), `release-repos` (settles; `dropped_unhandled` is fine), `repo-grant`, `repo-queue`, `repo-release` with the prototype's logic plus the design's two checks: the leaked-hold backstop on claim, and "Late releases": `repo-release` returns `release.ignored` when the releaser is not the holder or `StateOf(releaser)` is in `HoldingStates.Light`.
   - No retry loops: one command per id (design, "Commands between entities").
 
@@ -388,10 +395,11 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 - Consumes: `PlanReader` (plan read at `masterBranch` by ref), `ParsedTask.Signatures`, `ChangeGit`, `AllowListedCommandRunner`, `Reconcile`.
 - Produces:
   - `TaskCommits`: the commit subjects and trailers that mark a task's steps (`Hoshin-Task: <id>` and `Hoshin-Step: stubs|test|work`), and `bool Has(string repo, string branch, string base, string taskId, string step)` reading `IGitQuery.CommitsWithTrailer`. Every judge uses it for idempotency.
-  - `task-start`: drift check first; then `Raise("task.ready", { task = { id, hasSignatures, testsCommitted }, taskCount, attempt })`, where `attempt` is 0 on entry from `awaitingRepos` or `buildStuck` and unchanged otherwise. The chart routes on `data.task.*`; `judgeGreen`'s guards compare `taskIndex` with `taskCount`.
+  - Every judge in Tasks 11 to 14 runs `Reconcile.DriftEvent` first and raises `draft.changedAfterAccept` on drift, before reading or committing anything.
+  - `task-start`: drift check first; `EnsureBranch(repo, branch, base)`; then `Raise("task.ready", { task = { id, hasSignatures, testsCommitted }, taskCount, attempt = 0 })`. Writing 0 every time is correct: `task-start` is entered from `awaitingRepos`, `buildStuck` or `judgeGreen`'s `task.passed`, and each of those starts a task's attempts afresh (`judgeGreen`'s retry goes straight to `implement`). The chart routes on `data.task.*`; `judgeGreen`'s guards compare `taskIndex` with `taskCount`.
   - `judge-scaffold`: changed files since `run.head` are within the task's `Creates`/`Updates` production paths (`PlanPathRules`), the task's `compile` command (or its test command's build) succeeds, and every added member body only throws. The body check is C# only, a text check on the diff's added lines inside new member bodies (no Roslyn); a task in any other language raises `scaffold.failed` with "scaffold check supports C# only", per the design's warning. Commits `chore(<task id>): add stubs` with trailers and raises `scaffold.passed`. Already committed: `scaffold.passed` without running.
 
-- [ ] **Step 1: Write the failing tests:** `No_signatures_starts_at_writeTests`, `Signatures_start_at_scaffold`, `Committed_tests_resume_at_implement`, `Entry_from_buildStuck_resets_attempt`, `Drift_at_task_start_raises_changedAfterAccept`, `Scaffold_touching_a_test_file_fails`, `Scaffold_with_logic_in_a_body_fails`, `Scaffold_is_committed_once`.
+- [ ] **Step 1: Write the failing tests:** `No_signatures_starts_at_writeTests`, `Signatures_start_at_scaffold`, `Committed_tests_resume_at_implement`, `Task_start_always_resets_attempt`, `Missing_change_branch_is_created_from_base`, `Drift_at_task_start_raises_changedAfterAccept`, `Drift_at_judge_scaffold_raises_changedAfterAccept`, `Scaffold_touching_a_test_file_fails`, `Scaffold_with_logic_in_a_body_fails`, `Scaffold_is_committed_once`.
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.TaskStartStepTests|FullyQualifiedName~Statecharts.JudgeScaffoldStepTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -406,7 +414,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 - Consumes: `TestPathClassifier`, `RedClassifier.Classify`, `AllowListedCommandRunner`, `TaskCommits`, `ChangeGit`.
 - Produces: activity `judge-red`. Changed files since `run.head` are test paths only; the task's test command runs in the product checkout (no worktree); `RedClassifier` must classify a runtime failure as valid Red (a compile failure is `red.failed`). Commits `test(<task>): ...` with trailers and raises `red.observed`; otherwise `red.failed` with `problems`. `kata.asked` true on a non-interactive step raises `task.blocked`.
 
-- [ ] **Step 1: Write the failing tests** on a small .NET fixture repository (reuse the conformance fixtures' tiny xUnit project if one fits, otherwise add `tests/Hoshin.Tests/Fixtures/statecharts/textkit/`): `Failing_tests_are_Red_and_committed`, `Compile_error_is_not_Red`, `Passing_tests_are_not_Red`, `Production_edit_in_test_step_fails`, `Asking_in_a_non_interactive_step_blocks_the_task`, `Red_is_committed_once`.
+- [ ] **Step 1: Write the failing tests** on a small .NET fixture repository (reuse the conformance fixtures' tiny xUnit project if one fits, otherwise add `tests/Hoshin.Tests/Fixtures/statecharts/textkit/`): `Drift_raises_changedAfterAccept_and_commits_nothing`, `Checkout_on_another_branch_is_step_error`, `Failing_tests_are_Red_and_committed`, `Compile_error_is_not_Red`, `Passing_tests_are_not_Red`, `Production_edit_in_test_step_fails`, `Asking_in_a_non_interactive_step_blocks_the_task`, `Red_is_committed_once`.
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.JudgeRedStepTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -421,7 +429,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
 - Consumes: as Task 12, plus the plan's task list for `taskIndex` and `maxAttempts`.
 - Produces: activity `judge-green`. Rejects any change to a test file fixed at Red or owned by an earlier task; runs the task's test command; on pass commits the work as `<type>(<task>): ...` (the plan's commit type, as today's two-commit split) and raises `task.passed` with `{ taskIndex = next, attempt = 0 }`; the chart's guard compares `taskIndex` with the plan's task count, written by `task-start` as `taskCount`. On fail raises `task.failed` with `{ attempt = attempt + 1, lastError }`. Already committed: `task.passed` without running.
 
-- [ ] **Step 1: Write the failing tests:** `Passing_work_is_committed_and_advances_the_task`, `Test_file_edit_fails_the_task`, `Earlier_tasks_test_edit_fails_the_task`, `Failing_tests_count_an_attempt`, `Last_task_passing_routes_to_review` (chart walk with stub Kata), `Exhausted_attempts_route_to_buildStuck`, `Green_is_committed_once`.
+- [ ] **Step 1: Write the failing tests:** `Drift_raises_changedAfterAccept_and_commits_nothing`, `Passing_work_is_committed_and_advances_the_task`, `Test_file_edit_fails_the_task`, `Earlier_tasks_test_edit_fails_the_task`, `Failing_tests_count_an_attempt`, `Last_task_passing_routes_to_review` (chart walk with stub Kata), `Exhausted_attempts_route_to_buildStuck`, `Green_is_committed_once`.
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.JudgeGreenStepTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -438,7 +446,7 @@ The loop skips `scaffold` for a task with no signatures (design, "The build loop
   - `judge-review`: reads `review.md` the review run wrote in `changeDir`, validates it, commits it on `masterBranch`, raises `review.clean`, `review.findings` (any finding) or `review.high` (any `high` finding) with `problems` holding the finding titles.
   - `publish`: re-runs every task's test command on the branch tip; then pushes `branch` with credentials given only to this push (the process-isolation rule moves unchanged), opens a pull request through `IPullRequestClient`, raises `publish.succeeded` with `prUrl`, else `publish.failed` with `lastError`. Idempotent: an existing remote branch at the same tip and an open PR for it give `publish.succeeded` without pushing.
 
-- [ ] **Step 1: Write the failing tests:** `Clean_review_routes_to_publish`, `Any_finding_is_findings`, `High_finding_is_high`, `Invalid_review_is_step_error`, `Publish_pushes_once_and_records_the_pr` (bare remote in a temp folder, fake `IPullRequestClient`), `Failing_tests_at_publish_fail_it`, `Push_credentials_reach_only_the_push` (child environment of the test command run has no token variables).
+- [ ] **Step 1: Write the failing tests:** `Drift_at_review_or_publish_raises_changedAfterAccept`, `Review_commits_only_on_masterBranch`, `Clean_review_routes_to_publish`, `Any_finding_is_findings`, `High_finding_is_high`, `Invalid_review_is_step_error`, `Publish_pushes_once_and_records_the_pr` (bare remote in a temp folder, fake `IPullRequestClient`), `Failing_tests_at_publish_fail_it`, `Push_credentials_reach_only_the_push` (child environment of the test command run has no token variables).
 - [ ] **Step 2: Run** `--filter "FullyQualifiedName~Statecharts.JudgeReviewStepTests|FullyQualifiedName~Statecharts.PublishStepTests"`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -454,7 +462,7 @@ A scripted stand-in for the Workbench drives one change through the real host, s
 
 **Interfaces:**
 - Consumes: everything above.
-- Produces: `ScriptedWorkbench` in tests: polls the pending-run query of the design ("Kata runs in the Workbench"), puts the checkout on `run.branch` after checking `run.head`, applies a scripted edit per `run.step` (writes the fix documents, the tests, the implementation, the review), writes the outcome to a file, posts `kata.done` with `commandId = run.key`, and polls `GET /v1/commands/{id}` until it is not `pending`.
+- Produces: `ScriptedWorkbench` in tests: polls the pending-run query of the design ("Kata runs in the Workbench"), drops any summary whose `state` is not the Kata step state for `run.step` (a timed-out request rests in `buildStuck` or `stopped` with its `run` still unmatched), puts the checkout on `run.branch` after checking `run.head`, applies a scripted edit per `run.step` (writes the fix documents, the tests, the implementation, the review), writes the outcome to a file, posts `kata.done` with `commandId = run.key`, and polls `GET /v1/commands/{id}` until it is not `pending`.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -466,7 +474,9 @@ A scripted stand-in for the Workbench drives one change through the real host, s
 [Fact] public async Task Host_restart_while_waiting_on_a_run_keeps_the_request()
 // Restart() while in writeTests: the pending query still returns the same run.key; the walk completes.
 [Fact] public async Task Host_killed_mid_judge_commits_once()
-// stop the host during judge-green's test run (a fixture test that sleeps 3 s); restart; one work commit.
+// HostFixture.StartProcess; Kill() during judge-green's test run (a fixture test that sleeps 3 s, killed at 1 s, so the judge cannot have committed); start again on the same store; exactly one work commit, made after the restart.
+[Fact] public async Task Timed_out_request_is_not_started()
+// a request whose state timed out to buildStuck still has run.key != kata.key; ScriptedWorkbench does not start it.
 [Fact] public async Task Second_change_waits_for_the_first()
 ```
 
@@ -488,14 +498,14 @@ These tasks change `D:\workspaces\kata` and follow its own `CLAUDE.md`, `CONTRIB
 ### Task 17: Find, claim and start pending runs
 
 - Where: `crates/kata-sdlc/src/` (a new `statechart.rs` client and `pending.rs`), `app/src-tauri/src/runs.rs`.
-- Behavior: poll `GET /v1/entities?type=hoshin-light&status=waitingOnHuman&filter=run.key != kata.key&fields=run` every 2 s; for each request whose folder is free (existing claim rule), check out `run.branch` only if `run.head` is its tip and no other change holds the repository on another branch, discard leftovers of a dead run, and start the run under `run.key`. On start, do the same for every pending request it has neither running nor finished on disk.
-- Tests: `pending_query_matches_the_contract_fixture`, `head_mismatch_leaves_the_request_pending`, `orphaned_request_is_restarted_under_the_same_key`, `two_requests_for_one_folder_start_one_run`.
+- Behavior: poll `GET /v1/entities?type=hoshin-light&status=waitingOnHuman&filter=run.key != kata.key&fields=run` every 2 s, and keep only summaries whose `state` is the Kata step state for `run.step` (a timed-out request rests in `buildStuck` or `stopped` with its `run` unmatched); for each request whose folder is free (existing claim rule), check out `run.branch` only if `run.head` is its tip and no other change holds the repository on another branch, discard leftovers of a dead run, and start the run under `run.key`. On start, do the same for every pending request it has neither running nor finished on disk.
+- Tests: `pending_query_matches_the_contract_fixture`, `timed_out_request_is_not_started`, `head_mismatch_leaves_the_request_pending`, `orphaned_request_is_restarted_under_the_same_key`, `two_requests_for_one_folder_start_one_run`.
 
 ### Task 18: Build the run-spec from the request
 
 - Where: `crates/kata-sdlc/src/permissions.rs`, `runspec.rs`.
-- Behavior: the run-spec comes from `permissions.rs` (the only copy of the rules) plus the request's `denyPaths`; add the rules the design lists under "Enforcement per step" (`--no-verify`, `core.hooksPath`, inline aliases, `.git/hooks`, `.claude/settings*`, `.git/hoshin`, `.hoshin.json`, `change.jsonc`); an empty credential helper and `GIT_SSH_COMMAND=false`; `auth.bare = true`; `ask_user` disabled unless `interactive`; the skill from `run.skill` and the brief from `run.brief`.
-- Tests: `deny_paths_become_edit_and_write_denials`, `push_fails_however_it_is_spelled` (`git -C . push`), `non_interactive_runs_cannot_ask`, `runs_are_bare`.
+- Behavior: the run-spec comes from `permissions.rs` (the only copy of the rules) plus the request's `denyPaths`; add the rules the design lists under "Enforcement per step" (`--no-verify`, `core.hooksPath`, inline aliases, `.git/hooks`, `.claude/settings*`, `.git/hoshin`, `.hoshin.json`, `change.jsonc`); an empty credential helper and `GIT_SSH_COMMAND=false`; `auth.bare = true`; `ask_user` disabled unless `interactive`; the skill from `run.skill` and the brief from `run.brief`. Draft and review runs work in the master repository (`run.repo`): the draft may write only the change folder's three documents, the review only `review.md` there, and both may read the product repository.
+- Tests: `review_may_write_only_its_review_file`, `deny_paths_become_edit_and_write_denials`, `push_fails_however_it_is_spelled` (`git -C . push`), `non_interactive_runs_cannot_ask`, `runs_are_bare`.
 
 ### Task 19: Deliver `kata.done` and the engineer's decisions
 
