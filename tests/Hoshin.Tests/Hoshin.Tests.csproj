@@ -4,7 +4,7 @@
     <RootNamespace>Hoshin.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
-    <!-- Corvus.Text.Json arrives transitively through Hoshin.Workflows and ships its analyzers with it; its UTF-8 literal style rule is not a rule for the existing tests. -->
+    <!-- The Corvus.Text.Json analyzer reaches this project through the Hoshin.Workflows and Hoshin.Host references and cannot be stopped there: PrivateAssets on the Shokunin package references and on a direct Corvus.Text.Json reference (analyzers, build, buildtransitive) all left 370 CTJ001 errors in existing tests. Only this one rule is off, only here; src/ keeps it on. -->
     <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
 
