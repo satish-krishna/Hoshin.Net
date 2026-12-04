@@ -10,7 +10,7 @@ namespace Hoshin.Tests.Statecharts;
 /// Pins the states, events, guards and data fields of the two charts, which every later step runs inside. The tests read the embedded
 /// chart JSON through <see cref="TrackDefinitions"/>, so they test what the host publishes.
 /// </summary>
-public sealed class ChartRulesTests
+public sealed class ChartRulesTests : IAsyncLifetime
 {
     private const string Light = "hoshin-light";
     private const string Repo = "hoshin-repo";
@@ -19,13 +19,16 @@ public sealed class ChartRulesTests
     private static readonly string[] LightJudges = ["judgeDraft", "judgeScaffold", "judgeRed", "judgeGreen", "judgeReview", "taskStart"];
     private static readonly string[] RepoWorking = ["granting", "queueing", "releasing"];
 
-    /// <summary>Events that arrive through the command intake. Everything else on a state is an activity outcome or a deadline.</summary>
-    private static readonly HashSet<string> External =
+    /// <summary>
+    /// Events that arrive through the command intake. This list is kept by hand: add an event here when the chart gains an external one,
+    /// because the working-state tests treat every event not listed as an activity outcome.
+    /// </summary>
+    private static readonly HashSet<string> ExternalEvents =
     [
-        "start", "draft.accepted", "draft.revise", "draft.rejected", "repos.granted", "claim", "release", "task.restarted", "kata.done", "build", "reopen", "abandon",
+        "start", "draft.accepted", "draft.revise", "draft.rejected", "repos.granted", "claim", "release", "task.restarted", "kata.done", "build", "reopen", "abandon", "stop",
     ];
 
-    private static readonly HashSet<string> RepoOutcomes = ["granted", "queued", "freed", "handed", "release.ignored"];
+    private static readonly HashSet<string> RepoOutcomes = ["granted", "queued", "freed", "handed", "release.ignored", "step.error"];
 
     private static readonly HashSet<string> ActivityIds =
     [
@@ -80,34 +83,53 @@ public sealed class ChartRulesTests
         return seen;
     }
 
-    /// <summary>
-    /// Evaluates a guard the way the host does: a probe chart with the light chart's dataSchema routes one event to <c>yes</c> when the guard holds
-    /// and to <c>no</c> otherwise, for an entity created with <paramref name="data"/>. JMESPath `&&` over strings returns a string, which is not
-    /// a true guard, so the real guards compare with `!=`.
-    /// </summary>
-    private static async Task<bool> GuardHolds(string guard, JsonObject data)
+    private HostFixture? _host;
+    private int _probes;
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Runs the real transition list of <paramref name="evt"/> on <paramref name="state"/> through a host, against an entity created with
+    /// <paramref name="data"/>, and returns the state it lands in, or null when no transition holds (the command is dropped unhandled).
+    /// A probe chart carries the chart's dataSchema and the state's own guards, in order, so this is the host evaluating the real guards.
+    /// JMESPath && over strings returns a string, which is not a true guard, so the real guards compare with !=. One host serves a whole test.
+    /// </summary>
+    private async Task<string?> RoutesTo(string state, string evt, JsonObject data, string entityType = Light)
+    {
+        var source = Chart(entityType);
+        var transitions = Transitions(source, state, evt).Select(t => t.DeepClone()).ToArray();
+        var states = new JsonObject { ["s"] = new JsonObject { ["on"] = new JsonObject { ["probe"] = new JsonArray(transitions) } } };
+        foreach (var target in transitions.Select(t => t["to"]!.GetValue<string>()).Distinct())
+        {
+            states[target] = new JsonObject();
+        }
+
+        var chartId = $"probe-route-{++_probes}";
         var chart = new JsonObject
         {
-            ["entityType"] = "probe-guard",
+            ["entityType"] = chartId,
             ["version"] = 1,
-            ["dataSchema"] = Chart(Light)["dataSchema"]!.DeepClone(),
+            ["dataSchema"] = source["dataSchema"]!.DeepClone(),
             ["initial"] = "s",
-            ["states"] = new JsonObject
-            {
-                ["s"] = new JsonObject { ["on"] = new JsonObject { ["probe"] = new JsonArray(new JsonObject { ["when"] = guard, ["to"] = "yes" }, new JsonObject { ["to"] = "no" }) } },
-                ["yes"] = new JsonObject(),
-                ["no"] = new JsonObject(),
-            },
+            ["states"] = states,
         };
-        await using var host = await HostFixture.Start();
-        await host.PublishDefinition(chart.ToJsonString());
+        _host ??= await HostFixture.Start();
+        await _host.PublishDefinition(chart.ToJsonString());
         var id = "g" + Guid.NewGuid().ToString("N");
-        var body = new JsonObject { ["id"] = id, ["definitionId"] = "probe-guard", ["data"] = data }.ToJsonString();
-        using var created = await host.Client.PostAsync("/v1/entities", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        var body = new JsonObject { ["id"] = id, ["definitionId"] = chartId, ["data"] = data }.ToJsonString();
+        using var created = await _host.Client.PostAsync("/v1/entities", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Equal("applied", await host.Command(id, "probe-" + id, "probe", new JsonObject()));
-        return (await host.Entity(id))["state"]!.GetValue<string>() == "yes";
+        await _host.Command(id, "probe-" + id, "probe", new JsonObject());
+        var landed = (await _host.Entity(id))["state"]!.GetValue<string>();
+        return landed == "s" ? null : landed;
     }
 
     [Fact]
@@ -184,11 +206,11 @@ public sealed class ChartRulesTests
         {
             Assert.Equal("request-run", Activity(chart, name));
 
-            var external = On(chart, name).Select(e => e.Key).Where(External.Contains).ToList();
+            var external = On(chart, name).Select(e => e.Key).Where(ExternalEvents.Contains).ToList();
             Assert.Equal(["kata.done"], external);
 
             var done = Transitions(chart, name, "kata.done").Single();
-            Assert.Equal("data.kata.key == data.run.key", done["when"]!.GetValue<string>());
+            Assert.Contains("data.kata.key == data.run.key", done["when"]!.GetValue<string>());
 
             var deadline = State(chart, name)["deadline"]!.AsObject();
             Assert.Equal("7.00:00:00", deadline["after"]!.GetValue<string>());
@@ -214,7 +236,7 @@ public sealed class ChartRulesTests
         foreach (var name in LightJudges)
         {
             Assert.NotNull(Activity(light, name));
-            Assert.DoesNotContain(On(light, name).Select(e => e.Key), External.Contains);
+            Assert.DoesNotContain(On(light, name).Select(e => e.Key), ExternalEvents.Contains);
         }
     }
 
@@ -245,19 +267,21 @@ public sealed class ChartRulesTests
         Assert.DoesNotContain("draftDecision", HoldingStates.Light);
     }
 
+    private static JsonObject Accepted(params (string Doc, string? Blob)[] docs) =>
+        new() { ["accepted"] = new JsonObject(docs.Select(d => KeyValuePair.Create(d.Doc, (JsonNode?)d.Blob))) };
+
     [Fact]
     public async Task Build_from_stopped_requires_an_accepted_plan()
     {
         var chart = Chart(Light);
-        var build = Transitions(chart, "stopped", "build").Single();
-        Assert.Equal("awaitingRepos", build["to"]!.GetValue<string>());
-        var guard = build["when"]!.GetValue<string>();
-        Assert.True(await GuardHolds(guard, new JsonObject { ["accepted"] = new JsonObject { ["intent"] = "i", ["spec"] = "s", ["plan"] = "p" } }));
-        Assert.False(await GuardHolds(guard, new JsonObject { ["accepted"] = new JsonObject { ["intent"] = "i", ["spec"] = "s" } }));
-        Assert.False(await GuardHolds(guard, new JsonObject { ["accepted"] = new JsonObject { ["plan"] = "" } }));
-        Assert.False(await GuardHolds(guard, new JsonObject { ["request"] = "r" }));
         Assert.Equal("draft", TargetOf(chart, "stopped", "reopen"));
         Assert.Equal("abandoned", TargetOf(chart, "stopped", "abandon"));
+
+        Assert.Equal("awaitingRepos", await RoutesTo("stopped", "build", Accepted(("intent", "i"), ("spec", "s"), ("plan", "p"))));
+        Assert.Equal("awaitingRepos", await RoutesTo("stopped", "build", Accepted(("plan", "p"))));
+        Assert.Null(await RoutesTo("stopped", "build", Accepted(("intent", "i"), ("spec", "s"))));
+        Assert.Null(await RoutesTo("stopped", "build", Accepted(("plan", ""))));
+        Assert.Null(await RoutesTo("stopped", "build", new JsonObject { ["request"] = "r" }));
     }
 
     [Fact]
@@ -276,26 +300,97 @@ public sealed class ChartRulesTests
     public async Task Accept_requires_all_three_blob_ids()
     {
         var chart = Chart(Light);
-        var accept = Transitions(chart, "draftDecision", "draft.accepted").Single();
-        var guard = accept["when"]!.GetValue<string>();
         string[] docs = ["intent", "spec", "plan"];
-        JsonObject Accepted(string? missing, string? blank = null) => new()
-        {
-            ["accepted"] = new JsonObject(docs.Where(d => d != missing).Select(d => KeyValuePair.Create(d, (JsonNode?)(d == blank ? "" : "blob-" + d)))),
-        };
+        (string, string?)[] All() => docs.Select(d => (d, (string?)("blob-" + d))).ToArray();
 
-        Assert.True(await GuardHolds(guard, Accepted(null)));
+        Assert.Equal("awaitingRepos", await RoutesTo("draftDecision", "draft.accepted", Accepted(All())));
         foreach (var doc in docs)
         {
-            Assert.False(await GuardHolds(guard, Accepted(missing: doc)), $"accept passed without accepted.{doc}");
-            Assert.False(await GuardHolds(guard, Accepted(null, blank: doc)), $"accept passed with a blank accepted.{doc}");
+            Assert.Null(await RoutesTo("draftDecision", "draft.accepted", Accepted(All().Where(d => d.Item1 != doc).ToArray())));
+            Assert.Null(await RoutesTo("draftDecision", "draft.accepted", Accepted(All().Select(d => d.Item1 == doc ? (d.Item1, (string?)"") : d).ToArray())));
         }
 
-        Assert.False(await GuardHolds(guard, new JsonObject()));
-
-        Assert.Equal("awaitingRepos", accept["to"]!.GetValue<string>());
+        Assert.Null(await RoutesTo("draftDecision", "draft.accepted", new JsonObject()));
         Assert.Equal("draft", TargetOf(chart, "draftDecision", "draft.revise"));
         Assert.Equal("rejected", TargetOf(chart, "draftDecision", "draft.rejected"));
+    }
+
+    private static JsonObject Keys(string? run, string? kata, string? judged = null) => new()
+    {
+        ["run"] = run is null ? null : new JsonObject { ["key"] = run },
+        ["kata"] = kata is null ? null : new JsonObject { ["key"] = kata },
+        ["judgedKey"] = judged,
+    };
+
+    [Fact]
+    public async Task The_kata_done_guard_passes_only_the_current_unjudged_run()
+    {
+        // The guard is identical on every Kata state, so one state stands for the five; the first test pins that they share it.
+        var chart = Chart(Light);
+        var guards = KataSteps.Select(k => Transitions(chart, k, "kata.done").Single()["when"]!.GetValue<string>()).Distinct().ToList();
+        Assert.Single(guards);
+
+        Assert.Equal("judgeScaffold", await RoutesTo("scaffold", "kata.done", Keys("r1", "r1")));
+        Assert.Equal("judgeScaffold", await RoutesTo("scaffold", "kata.done", Keys("r2", "r2", "r1")));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", Keys("r1", "r2")));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", Keys(null, null)));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", Keys(null, "r1")));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", Keys("", "")));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", Keys("r1", "r1", "r1")));
+        Assert.Null(await RoutesTo("scaffold", "kata.done", new JsonObject()));
+    }
+
+    [Fact]
+    public async Task Task_ready_routes_tests_first_then_signatures_then_write_tests()
+    {
+        static JsonObject Task(bool? signatures, bool? committed) => new()
+        {
+            ["task"] = new JsonObject { ["id"] = "t1", ["hasSignatures"] = signatures, ["testsCommitted"] = committed },
+        };
+
+        Assert.Equal("implement", await RoutesTo("taskStart", "task.ready", Task(true, true)));
+        Assert.Equal("implement", await RoutesTo("taskStart", "task.ready", Task(false, true)));
+        Assert.Equal("scaffold", await RoutesTo("taskStart", "task.ready", Task(true, false)));
+        Assert.Equal("writeTests", await RoutesTo("taskStart", "task.ready", Task(false, false)));
+        Assert.Equal("writeTests", await RoutesTo("taskStart", "task.ready", Task(null, null)));
+        Assert.Equal("writeTests", await RoutesTo("taskStart", "task.ready", new JsonObject()));
+    }
+
+    [Fact]
+    public async Task Task_passed_goes_on_only_when_the_counters_say_so()
+    {
+        static JsonObject Counters(int? index, int? count) => new() { ["taskIndex"] = index, ["taskCount"] = count };
+
+        Assert.Equal("taskStart", await RoutesTo("judgeGreen", "task.passed", Counters(1, 3)));
+        Assert.Equal("review", await RoutesTo("judgeGreen", "task.passed", Counters(3, 3)));
+        Assert.Equal("review", await RoutesTo("judgeGreen", "task.passed", Counters(4, 3)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.passed", Counters(null, 3)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.passed", Counters(2, null)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.passed", new JsonObject()));
+    }
+
+    [Fact]
+    public async Task Task_failed_retries_only_while_attempts_are_left()
+    {
+        static JsonObject Attempts(int? attempt, int? max) => new() { ["attempt"] = attempt, ["maxAttempts"] = max };
+
+        Assert.Equal("implement", await RoutesTo("judgeGreen", "task.failed", Attempts(1, 3)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.failed", Attempts(3, 3)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.failed", Attempts(null, 3)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.failed", Attempts(1, null)));
+        Assert.Equal("buildStuck", await RoutesTo("judgeGreen", "task.failed", new JsonObject()));
+    }
+
+    [Fact]
+    public async Task A_repo_working_state_that_fails_returns_to_held_when_it_has_a_holder_else_free()
+    {
+        foreach (var state in RepoWorking)
+        {
+            Assert.Equal("held", await RoutesTo(state, "step.error", new JsonObject { ["holder"] = "change-a" }, Repo));
+            Assert.Equal("free", await RoutesTo(state, "step.error", new JsonObject { ["holder"] = null }, Repo));
+            Assert.Equal("free", await RoutesTo(state, "step.error", new JsonObject { ["holder"] = "" }, Repo));
+            Assert.Equal("free", await RoutesTo(state, "step.error", new JsonObject(), Repo));
+        }
     }
 
     [Fact]
@@ -344,6 +439,7 @@ public sealed class ChartRulesTests
         Assert.Equal("stopped", TargetOf(chart, "judgeReview", "review.high"));
         Assert.Equal("stopped", TargetOf(chart, "publish", "publish.failed"));
         Assert.Equal("taskStart", TargetOf(chart, "buildStuck", "task.restarted"));
+        Assert.Equal("stopped", TargetOf(chart, "buildStuck", "stop"));
         Assert.Equal("done", TargetOf(chart, "publish", "publish.succeeded"));
     }
 

@@ -196,6 +196,12 @@
           }
         }
       },
+      "judgedKey": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
       "problems": {
         "type": [
           "array",
@@ -227,7 +233,7 @@
       "on": {
         "kata.done": [
           {
-            "when": "data.kata.key == data.run.key",
+            "when": "data.run.key != null && data.run.key != '' && data.kata.key == data.run.key && data.kata.key != data.judgedKey",
             "to": "judgeDraft"
           }
         ],
@@ -346,7 +352,7 @@
       "on": {
         "kata.done": [
           {
-            "when": "data.kata.key == data.run.key",
+            "when": "data.run.key != null && data.run.key != '' && data.kata.key == data.run.key && data.kata.key != data.judgedKey",
             "to": "judgeScaffold"
           }
         ],
@@ -406,7 +412,7 @@
       "on": {
         "kata.done": [
           {
-            "when": "data.kata.key == data.run.key",
+            "when": "data.run.key != null && data.run.key != '' && data.kata.key == data.run.key && data.kata.key != data.judgedKey",
             "to": "judgeRed"
           }
         ],
@@ -466,7 +472,7 @@
       "on": {
         "kata.done": [
           {
-            "when": "data.kata.key == data.run.key",
+            "when": "data.run.key != null && data.run.key != '' && data.kata.key == data.run.key && data.kata.key != data.judgedKey",
             "to": "judgeGreen"
           }
         ],
@@ -496,7 +502,11 @@
             "to": "taskStart"
           },
           {
+            "when": "data.taskIndex >= data.taskCount",
             "to": "review"
+          },
+          {
+            "to": "buildStuck"
           }
         ],
         "task.failed": [
@@ -531,6 +541,11 @@
           {
             "to": "taskStart"
           }
+        ],
+        "stop": [
+          {
+            "to": "stopped"
+          }
         ]
       }
     },
@@ -543,7 +558,7 @@
       "on": {
         "kata.done": [
           {
-            "when": "data.kata.key == data.run.key",
+            "when": "data.run.key != null && data.run.key != '' && data.kata.key == data.run.key && data.kata.key != data.judgedKey",
             "to": "judgeReview"
           }
         ],

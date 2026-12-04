@@ -16,7 +16,7 @@ public static partial class ActivityCatalog
 {
     /// <summary>
     /// Records <paramref name="id"/> and <paramref name="step"/>, registers the step with Shokunin, and arranges for the single-step
-    /// workflow definition to be published to the catalog on host start when the catalog does not already hold it.
+    /// workflow definition to be published to the catalog on host start when the catalog does not hold this exact text.
     /// </summary>
     public static IShokuninBuilder Register(IShokuninBuilder b, string id, Type step)
     {
@@ -36,7 +36,7 @@ public static partial class ActivityCatalog
 
     /// <summary>
     /// Arranges for the statechart <paramref name="json"/> to be published to the catalog under <paramref name="entityType"/> on host start when the
-    /// catalog does not already hold it. Charts publish after every activity workflow, so a chart never names a workflow the catalog lacks.
+    /// catalog does not hold this exact text. Charts publish after every activity workflow, so a chart never names a workflow the catalog lacks.
     /// </summary>
     public static IShokuninBuilder RegisterChart(IShokuninBuilder b, string entityType, string json)
     {
@@ -90,24 +90,27 @@ public static partial class ActivityCatalog
             var catalog = scope.ServiceProvider.GetRequiredService<IDefinitionCatalog>();
             foreach (var id in entries.Ids)
             {
-                await PublishIfAbsent(catalog, id, "Workflow", DefinitionText(id), cancellationToken);
+                await Publish(catalog, id, "Workflow", DefinitionText(id), cancellationToken);
             }
 
             foreach (var (entityType, json) in entries.Charts)
             {
-                await PublishIfAbsent(catalog, entityType, "Statechart", json, cancellationToken);
+                await Publish(catalog, entityType, "Statechart", json, cancellationToken);
             }
         }
 
-        private async Task PublishIfAbsent(IDefinitionCatalog catalog, string id, string kind, string text, CancellationToken cancellationToken)
+        /// <summary>
+        /// Publishes <paramref name="text"/> and logs only when that minted a version. The catalog answers with its existing version when the text
+        /// is unchanged and mints a new one when it differs, so an edited chart or activity workflow reaches a store that already holds the old one.
+        /// </summary>
+        private async Task Publish(IDefinitionCatalog catalog, string id, string kind, string text, CancellationToken cancellationToken)
         {
-            if (await catalog.Read(id, null, cancellationToken) is not null)
-            {
-                return;
-            }
-
+            var before = (await catalog.Read(id, null, cancellationToken))?.Version;
             var published = await catalog.PublishAndRead(id, kind, text, cancellationToken);
-            LogPublished(logger, id, kind, published.Version);
+            if (published.Version != before)
+            {
+                LogPublished(logger, id, kind, published.Version);
+            }
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
