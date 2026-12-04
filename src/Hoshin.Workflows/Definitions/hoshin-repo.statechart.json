@@ -1,0 +1,108 @@
+{
+  "entityType": "hoshin-repo",
+  "version": 1,
+  "dataSchema": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "holder": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "queue": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      },
+      "claimant": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "releaser": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  },
+  "initial": "free",
+  "states": {
+    "free": {
+      "on": {
+        "claim": [
+          {
+            "to": "granting"
+          }
+        ]
+      }
+    },
+    "granting": {
+      "activity": "repo-grant",
+      "on": {
+        "granted": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    },
+    "held": {
+      "on": {
+        "claim": [
+          {
+            "to": "queueing"
+          }
+        ],
+        "release": [
+          {
+            "to": "releasing"
+          }
+        ]
+      }
+    },
+    "queueing": {
+      "activity": "repo-queue",
+      "on": {
+        "queued": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    },
+    "releasing": {
+      "activity": "repo-release",
+      "on": {
+        "freed": [
+          {
+            "to": "free"
+          }
+        ],
+        "handed": [
+          {
+            "to": "granting"
+          }
+        ],
+        "release.ignored": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -12,6 +12,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Definitions\*.statechart.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Shokunin.Workflows" Version="$(ShokuninVersion)" />
     <PackageReference Include="Shokunin.Hosting" Version="$(ShokuninVersion)" />
   </ItemGroup>

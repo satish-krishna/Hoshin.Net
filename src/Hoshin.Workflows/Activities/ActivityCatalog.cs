@@ -8,7 +8,8 @@ using Shokunin.Modules.Definitions.Contracts;
 namespace Hoshin.Workflows.Activities;
 
 /// <summary>
-/// Registers activities with a Shokunin host. Each activity is a step type plus a single-step workflow definition with the same id,
+/// Registers activities and statecharts with a Shokunin host and publishes them to the catalog on start. Each activity is a step type
+/// plus a single-step workflow definition with the same id,
 /// which a statechart names in a state's <c>activity</c> field.
 /// </summary>
 public static partial class ActivityCatalog
@@ -23,6 +24,36 @@ public static partial class ActivityCatalog
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(step);
 
+        var entries = EntriesOf(b);
+
+        if (!entries.Ids.Add(id))
+        {
+            throw new InvalidOperationException($"Activity '{id}' is already registered.");
+        }
+
+        return b.AddStep(id, step);
+    }
+
+    /// <summary>
+    /// Arranges for the statechart <paramref name="json"/> to be published to the catalog under <paramref name="entityType"/> on host start when the
+    /// catalog does not already hold it. Charts publish after every activity workflow, so a chart never names a workflow the catalog lacks.
+    /// </summary>
+    public static IShokuninBuilder RegisterChart(IShokuninBuilder b, string entityType, string json)
+    {
+        ArgumentNullException.ThrowIfNull(b);
+        ArgumentException.ThrowIfNullOrWhiteSpace(entityType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(json);
+
+        if (!EntriesOf(b).Charts.TryAdd(entityType, json))
+        {
+            throw new InvalidOperationException($"Chart '{entityType}' is already registered.");
+        }
+
+        return b;
+    }
+
+    private static ActivityEntries EntriesOf(IShokuninBuilder b)
+    {
         var entries = b.Services.Select(d => d.ImplementationInstance).OfType<ActivityEntries>().FirstOrDefault();
         if (entries is null)
         {
@@ -32,12 +63,7 @@ public static partial class ActivityCatalog
             b.Services.AddHostedService<ActivityPublisher>();
         }
 
-        if (!entries.Ids.Add(id))
-        {
-            throw new InvalidOperationException($"Activity '{id}' is already registered.");
-        }
-
-        return b.AddStep(id, step);
+        return entries;
     }
 
     /// <summary>The text of the single-step workflow published for an activity.</summary>
@@ -52,6 +78,8 @@ public static partial class ActivityCatalog
     internal sealed class ActivityEntries
     {
         public SortedSet<string> Ids { get; } = new(StringComparer.Ordinal);
+
+        public SortedDictionary<string, string> Charts { get; } = new(StringComparer.Ordinal);
     }
 
     internal sealed partial class ActivityPublisher(IServiceScopeFactory scopes, ActivityEntries entries, ILogger<ActivityPublisher> logger) : IHostedService
@@ -62,19 +90,29 @@ public static partial class ActivityCatalog
             var catalog = scope.ServiceProvider.GetRequiredService<IDefinitionCatalog>();
             foreach (var id in entries.Ids)
             {
-                if (await catalog.Read(id, null, cancellationToken) is not null)
-                {
-                    continue;
-                }
-
-                var published = await catalog.PublishAndRead(id, "Workflow", DefinitionText(id), cancellationToken);
-                LogPublished(logger, id, published.Version);
+                await PublishIfAbsent(catalog, id, "Workflow", DefinitionText(id), cancellationToken);
             }
+
+            foreach (var (entityType, json) in entries.Charts)
+            {
+                await PublishIfAbsent(catalog, entityType, "Statechart", json, cancellationToken);
+            }
+        }
+
+        private async Task PublishIfAbsent(IDefinitionCatalog catalog, string id, string kind, string text, CancellationToken cancellationToken)
+        {
+            if (await catalog.Read(id, null, cancellationToken) is not null)
+            {
+                return;
+            }
+
+            var published = await catalog.PublishAndRead(id, kind, text, cancellationToken);
+            LogPublished(logger, id, kind, published.Version);
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-        [LoggerMessage(Level = LogLevel.Information, Message = "Published activity workflow {Id} as catalog version {Version}")]
-        private static partial void LogPublished(ILogger logger, string id, int version);
+        [LoggerMessage(Level = LogLevel.Information, Message = "Published {Kind} {Id} as catalog version {Version}")]
+        private static partial void LogPublished(ILogger logger, string id, string kind, int version);
     }
 }

@@ -1,0 +1,654 @@
+{
+  "entityType": "hoshin-light",
+  "version": 1,
+  "dataSchema": {
+    "type": "object",
+    "properties": {
+      "system": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "masterRepo": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "changeDir": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "masterBranch": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "repo": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "repoEntity": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "branch": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "base": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "request": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "reviseNote": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "instructions": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lastError": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "stuckFrom": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "prUrl": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "accepted": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "intent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "taskIndex": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "taskCount": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "attempt": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "maxAttempts": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1
+      },
+      "task": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSignatures": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "testsCommitted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "run": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "kata": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "problems": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "initial": "created",
+  "states": {
+    "created": {
+      "on": {
+        "start": [
+          {
+            "to": "draft"
+          }
+        ]
+      }
+    },
+    "draft": {
+      "activity": "request-run",
+      "deadline": {
+        "after": "7.00:00:00",
+        "emit": "draft.timedOut"
+      },
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeDraft"
+          }
+        ],
+        "draft.timedOut": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ]
+      }
+    },
+    "judgeDraft": {
+      "activity": "judge-draft",
+      "on": {
+        "draft.drafted": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "draft.invalid": [
+          {
+            "to": "draft"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ]
+      }
+    },
+    "draftDecision": {
+      "activity": "release-repos",
+      "on": {
+        "draft.accepted": [
+          {
+            "when": "data.accepted.intent != null && data.accepted.intent != '' && data.accepted.spec != null && data.accepted.spec != '' && data.accepted.plan != null && data.accepted.plan != ''",
+            "to": "awaitingRepos"
+          }
+        ],
+        "draft.revise": [
+          {
+            "to": "draft"
+          }
+        ],
+        "draft.rejected": [
+          {
+            "to": "rejected"
+          }
+        ]
+      }
+    },
+    "awaitingRepos": {
+      "activity": "claim-repos",
+      "on": {
+        "repos.granted": [
+          {
+            "to": "taskStart"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ]
+      }
+    },
+    "taskStart": {
+      "activity": "task-start",
+      "on": {
+        "task.ready": [
+          {
+            "when": "data.task.testsCommitted",
+            "to": "implement"
+          },
+          {
+            "when": "data.task.hasSignatures",
+            "to": "scaffold"
+          },
+          {
+            "to": "writeTests"
+          }
+        ],
+        "task.blocked": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ]
+      }
+    },
+    "scaffold": {
+      "activity": "request-run",
+      "deadline": {
+        "after": "7.00:00:00",
+        "emit": "scaffold.timedOut"
+      },
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeScaffold"
+          }
+        ],
+        "scaffold.timedOut": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ]
+      }
+    },
+    "judgeScaffold": {
+      "activity": "judge-scaffold",
+      "on": {
+        "scaffold.passed": [
+          {
+            "to": "writeTests"
+          }
+        ],
+        "scaffold.failed": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "task.blocked": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ]
+      }
+    },
+    "writeTests": {
+      "activity": "request-run",
+      "deadline": {
+        "after": "7.00:00:00",
+        "emit": "writeTests.timedOut"
+      },
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeRed"
+          }
+        ],
+        "writeTests.timedOut": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ]
+      }
+    },
+    "judgeRed": {
+      "activity": "judge-red",
+      "on": {
+        "red.observed": [
+          {
+            "to": "implement"
+          }
+        ],
+        "red.failed": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "task.blocked": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ]
+      }
+    },
+    "implement": {
+      "activity": "request-run",
+      "deadline": {
+        "after": "7.00:00:00",
+        "emit": "implement.timedOut"
+      },
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeGreen"
+          }
+        ],
+        "implement.timedOut": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ]
+      }
+    },
+    "judgeGreen": {
+      "activity": "judge-green",
+      "on": {
+        "task.passed": [
+          {
+            "when": "data.taskIndex < data.taskCount",
+            "to": "taskStart"
+          },
+          {
+            "to": "review"
+          }
+        ],
+        "task.failed": [
+          {
+            "when": "data.attempt < data.maxAttempts",
+            "to": "implement"
+          },
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "task.blocked": [
+          {
+            "to": "buildStuck"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "buildStuck"
+          }
+        ]
+      }
+    },
+    "buildStuck": {
+      "on": {
+        "task.restarted": [
+          {
+            "to": "taskStart"
+          }
+        ]
+      }
+    },
+    "review": {
+      "activity": "request-run",
+      "deadline": {
+        "after": "7.00:00:00",
+        "emit": "review.timedOut"
+      },
+      "on": {
+        "kata.done": [
+          {
+            "when": "data.kata.key == data.run.key",
+            "to": "judgeReview"
+          }
+        ],
+        "review.timedOut": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ]
+      }
+    },
+    "judgeReview": {
+      "activity": "judge-review",
+      "on": {
+        "review.clean": [
+          {
+            "to": "publish"
+          }
+        ],
+        "review.findings": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "review.high": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ]
+      }
+    },
+    "publish": {
+      "activity": "publish",
+      "on": {
+        "publish.succeeded": [
+          {
+            "to": "done"
+          }
+        ],
+        "publish.failed": [
+          {
+            "to": "stopped"
+          }
+        ],
+        "draft.changedAfterAccept": [
+          {
+            "to": "draftDecision"
+          }
+        ],
+        "step.error": [
+          {
+            "to": "stopped"
+          }
+        ]
+      }
+    },
+    "done": {
+      "terminal": true,
+      "activity": "release-repos"
+    },
+    "stopped": {
+      "activity": "release-repos",
+      "on": {
+        "build": [
+          {
+            "when": "data.accepted.plan != null && data.accepted.plan != ''",
+            "to": "awaitingRepos"
+          }
+        ],
+        "reopen": [
+          {
+            "to": "draft"
+          }
+        ],
+        "abandon": [
+          {
+            "to": "abandoned"
+          }
+        ]
+      }
+    },
+    "abandoned": {
+      "terminal": true
+    },
+    "rejected": {
+      "terminal": true
+    }
+  }
+}
