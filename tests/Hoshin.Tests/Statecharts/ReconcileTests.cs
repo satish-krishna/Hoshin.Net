@@ -258,6 +258,27 @@ public sealed class ReconcileTests : IDisposable
     }
 
     [Fact]
+    public void CreateBranch_called_directly_refuses_a_dash_name_and_creates_nothing()
+    {
+        IGitCommitter committer = _client;
+        var before = _client.BranchNames(_master);
+
+        Assert.Throws<Hoshin.Workflow.Common.CouldNotRunException>(() => committer.CreateBranch(_master, "-x", "main"));
+        Assert.Throws<Hoshin.Workflow.Common.CouldNotRunException>(() => committer.CreateBranch(_master, "--delete", "main"));
+
+        Assert.Equal(before, _client.BranchNames(_master));
+    }
+
+    [Fact]
+    public void CreateBranch_accepts_the_double_dash_form_for_a_normal_name()
+    {
+        IGitCommitter committer = _client;
+
+        Assert.True(committer.CreateBranch(_master, "fix/dd", "main").Ok);
+        Assert.NotNull(_client.CommitOf(_master, "refs/heads/fix/dd"));
+    }
+
+    [Fact]
     public void ProcessGitClient_creates_a_branch_and_reads_a_blob_id()
     {
         var created = _client.CreateBranch(_master, "side", "main");

@@ -698,6 +698,14 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     public GitResult Push(string dir, string remote, string refSpec) =>
         Run(dir, ["push", remote, refSpec]);
 
-    public GitResult CreateBranch(string dir, string branch, string fromRef) =>
-        Run(dir, ["branch", "--no-track", branch, fromRef]);
+    public GitResult CreateBranch(string dir, string branch, string fromRef)
+    {
+        var name = Run(dir, ["check-ref-format", "--branch", branch]);
+        if (!name.Ok)
+        {
+            throw new CouldNotRunException($"'{branch}' is not a valid branch name in {dir}: {(string.IsNullOrEmpty(name.Stderr) ? name.Stdout : name.Stderr).Trim()}");
+        }
+
+        return Run(dir, ["branch", "--no-track", "--", branch, fromRef]);
+    }
 }
