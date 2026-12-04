@@ -1,0 +1,170 @@
+## b-six (poc-change): done
+0 created --start--> draft at 17:53:13
+1 draft --run.requested--> draftRunning at 17:53:13
+2 draftRunning --kata.done--> judgeDraft at 17:53:48
+3 judgeDraft --draft.valid--> draftDecision at 17:53:49
+4 draftDecision --draft.accepted--> accepting at 17:53:50
+5 accepting --accepted--> awaitingRepos at 17:53:51
+6 awaitingRepos --repos.granted--> scaffold at 17:53:51
+7 scaffold --run.requested--> scaffoldRunning at 17:53:51
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:54:09
+9 judgeScaffold --scaffold.passed--> writeTests at 17:54:11
+10 writeTests --run.requested--> writeTestsRunning at 17:54:11
+11 writeTestsRunning --kata.done--> judgeRed at 17:54:36
+12 judgeRed --red.observed--> implement at 17:54:40
+13 implement --run.requested--> implementRunning at 17:54:40
+14 implementRunning --kata.done--> judgeGreen at 17:54:58
+15 judgeGreen --task.passed--> finishing at 17:55:04
+16 finishing --released--> done at 17:55:04
+
+## b-five (poc-change): stuck
+0 created --start--> draft at 17:50:33
+1 draft --run.requested--> draftRunning at 17:50:33
+2 draftRunning --kata.done--> judgeDraft at 17:51:08
+3 judgeDraft --draft.valid--> draftDecision at 17:51:09
+4 draftDecision --draft.accepted--> accepting at 17:51:10
+5 accepting --accepted--> awaitingRepos at 17:51:10
+6 awaitingRepos --repos.granted--> scaffold at 17:51:11
+7 scaffold --run.requested--> scaffoldRunning at 17:51:11
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:51:30
+9 judgeScaffold --scaffold.passed--> writeTests at 17:51:32
+10 writeTests --run.requested--> writeTestsRunning at 17:51:32
+11 writeTestsRunning --kata.done--> judgeRed at 17:51:54
+12 judgeRed --red.observed--> implement at 17:51:57
+13 implement --run.requested--> implementRunning at 17:51:58
+14 implementRunning --kata.done--> judgeGreen at 17:52:25
+15 judgeGreen --task.failed--> implement at 17:52:25
+16 implement --run.requested--> implementRunning at 17:52:26
+17 implementRunning --kata.done--> judgeGreen at 17:53:00
+18 judgeGreen --task.failed--> stuck at 17:53:01
+
+## b-four (poc-change): done
+0 created --start--> draft at 17:48:16
+1 draft --run.requested--> draftRunning at 17:48:16
+2 draftRunning --kata.done--> judgeDraft at 17:48:53
+3 judgeDraft --draft.valid--> draftDecision at 17:48:54
+4 draftDecision --draft.accepted--> accepting at 17:48:56
+5 accepting --accepted--> awaitingRepos at 17:48:56
+6 awaitingRepos --repos.granted--> scaffold at 17:48:56
+7 scaffold --run.requested--> scaffoldRunning at 17:48:56
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:49:14
+9 judgeScaffold --scaffold.passed--> writeTests at 17:49:16
+10 writeTests --run.requested--> writeTestsRunning at 17:49:16
+11 writeTestsRunning --kata.done--> judgeRed at 17:49:39
+12 judgeRed --red.observed--> implement at 17:49:43
+13 implement --run.requested--> implementRunning at 17:49:43
+14 implementRunning --kata.done--> judgeGreen at 17:50:18
+15 judgeGreen --task.passed--> finishing at 17:50:21
+16 finishing --released--> done at 17:50:21
+
+## b-three (poc-change): done
+0 created --start--> draft at 17:42:26
+1 draft --run.requested--> draftRunning at 17:42:27
+2 draftRunning --kata.done--> judgeDraft at 17:43:03
+3 judgeDraft --draft.valid--> draftDecision at 17:43:04
+4 draftDecision --draft.accepted--> accepting at 17:43:35
+5 accepting --accepted--> awaitingRepos at 17:43:35
+6 awaitingRepos --repos.granted--> scaffold at 17:43:35
+7 scaffold --run.requested--> scaffoldRunning at 17:43:36
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:44:08
+9 judgeScaffold --draft.changedAfterAccept--> driftRelease at 17:44:08
+10 driftRelease --released--> draftDecision at 17:44:08
+11 draftDecision --draft.accepted--> accepting at 17:44:26
+12 accepting --accepted--> awaitingRepos at 17:44:26
+13 awaitingRepos --repos.granted--> scaffold at 17:46:00
+14 scaffold --run.requested--> scaffoldRunning at 17:46:04
+15 scaffoldRunning --kata.done--> judgeScaffold at 17:46:22
+16 judgeScaffold --scaffold.passed--> writeTests at 17:46:25
+17 writeTests --run.requested--> writeTestsRunning at 17:46:25
+18 writeTestsRunning --kata.done--> judgeRed at 17:46:52
+19 judgeRed --red.observed--> implement at 17:46:56
+20 implement --run.requested--> implementRunning at 17:46:57
+21 implementRunning --kata.done--> judgeGreen at 17:47:23
+22 judgeGreen --task.passed--> finishing at 17:47:26
+23 finishing --released--> done at 17:47:26
+
+## b-two (poc-change): done
+0 created --start--> draft at 17:40:42
+1 draft --run.requested--> draftRunning at 17:40:43
+2 draftRunning --kata.done--> judgeDraft at 17:41:26
+3 judgeDraft --draft.valid--> draftDecision at 17:41:27
+4 draftDecision --draft.accepted--> accepting at 17:43:38
+5 accepting --accepted--> awaitingRepos at 17:43:39
+6 awaitingRepos --repos.granted--> scaffold at 17:44:08
+7 scaffold --run.requested--> scaffoldRunning at 17:44:09
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:44:53
+9 judgeScaffold --scaffold.passed--> writeTests at 17:44:55
+10 writeTests --run.requested--> writeTestsRunning at 17:44:56
+11 writeTestsRunning --kata.done--> judgeRed at 17:45:21
+12 judgeRed --red.observed--> implement at 17:45:25
+13 implement --run.requested--> implementRunning at 17:45:25
+14 implementRunning --kata.done--> judgeGreen at 17:45:58
+15 judgeGreen --task.passed--> finishing at 17:46:00
+16 finishing --released--> done at 17:46:00
+
+## b-one (poc-change): stuck
+0 created --start--> draft at 17:40:42
+1 draft --run.requested--> draftRunning at 17:40:42
+2 draftRunning --kata.done--> judgeDraft at 17:42:06
+3 judgeDraft --step.error--> stuck at 17:42:06
+
+## repo-c--users-psati-appdata-local-temp-claude-s-184413349633-scratchpad-poc-run-product-b (poc-repo): free
+0 free --claim--> granting at 17:43:35
+1 granting --granted--> held at 17:43:35
+2 held --claim--> queueing at 17:43:39
+3 queueing --queued--> held at 17:43:39
+4 held --release--> releasing at 17:44:08
+5 releasing --handed--> held at 17:44:08
+6 held --claim--> queueing at 17:44:26
+7 queueing --queued--> held at 17:44:26
+8 held --release--> releasing at 17:46:00
+9 releasing --handed--> held at 17:46:00
+10 held --release--> releasing at 17:47:26
+11 releasing --freed--> free at 17:47:26
+12 free --claim--> granting at 17:48:56
+13 granting --granted--> held at 17:48:56
+14 held --release--> releasing at 17:50:21
+15 releasing --freed--> free at 17:50:21
+16 free --claim--> granting at 17:51:11
+17 granting --granted--> held at 17:51:11
+18 held --release--> releasing at 17:53:01
+19 releasing --freed--> free at 17:53:01
+20 free --claim--> granting at 17:53:51
+21 granting --granted--> held at 17:53:51
+22 held --release--> releasing at 17:55:04
+23 releasing --freed--> free at 17:55:04
+
+## fix-wc (poc-change): done
+0 created --start--> draft at 17:36:29
+1 draft --run.requested--> draftRunning at 17:36:29
+2 draftRunning --kata.done--> judgeDraft at 17:37:31
+3 judgeDraft --draft.valid--> draftDecision at 17:37:31
+4 draftDecision --draft.accepted--> accepting at 17:37:44
+5 accepting --accepted--> awaitingRepos at 17:37:45
+6 awaitingRepos --repos.granted--> scaffold at 17:37:45
+7 scaffold --run.requested--> scaffoldRunning at 17:37:45
+8 scaffoldRunning --kata.done--> judgeScaffold at 17:38:05
+9 judgeScaffold --scaffold.passed--> writeTests at 17:38:06
+10 writeTests --run.requested--> writeTestsRunning at 17:38:07
+11 writeTestsRunning --kata.done--> judgeRed at 17:38:32
+12 judgeRed --red.observed--> implement at 17:38:36
+13 implement --run.requested--> implementRunning at 17:38:37
+14 implementRunning --kata.done--> judgeGreen at 17:39:01
+15 judgeGreen --task.passed--> scaffold at 17:39:04
+16 scaffold --run.requested--> scaffoldRunning at 17:39:04
+17 scaffoldRunning --kata.done--> judgeScaffold at 17:39:21
+18 judgeScaffold --scaffold.passed--> writeTests at 17:39:23
+19 writeTests --run.requested--> writeTestsRunning at 17:39:23
+20 writeTestsRunning --kata.done--> judgeRed at 17:39:50
+21 judgeRed --red.observed--> implement at 17:39:55
+22 implement --run.requested--> implementRunning at 17:39:56
+23 implementRunning --kata.done--> judgeGreen at 17:40:17
+24 judgeGreen --task.passed--> finishing at 17:40:21
+25 finishing --released--> done at 17:40:21
+
+## repo-c--users-psati-appdata-local-temp-claude-s-184413349633-scratchpad-poc-run-product-a (poc-repo): free
+0 free --claim--> granting at 17:37:45
+1 granting --granted--> held at 17:37:45
+2 held --release--> releasing at 17:40:21
+3 releasing --freed--> free at 17:40:21
+

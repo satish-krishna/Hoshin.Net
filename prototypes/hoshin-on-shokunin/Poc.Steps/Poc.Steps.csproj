@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- CommandSubmitter (in-process command intake) and, transitively, the statechart runtime and workflow-core. -->
+    <ProjectReference Include="$(ShokuninRoot)\service\src\Shokunin.Modules.Entities\Shokunin.Modules.Entities.csproj" />
+  </ItemGroup>
+</Project>
