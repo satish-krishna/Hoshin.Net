@@ -276,7 +276,11 @@ public sealed class HostFixture : IAsyncDisposable
         _process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Hoshin.Host.dll.");
     }
 
-    private async Task Stop()
+    /// <summary>Starts the host again on the same store and port after <see cref="Stop"/>.</summary>
+    public Task Resume() => Launch();
+
+    /// <summary>Stops the host and leaves it stopped. <see cref="Resume"/> starts it again.</summary>
+    public async Task Stop()
     {
         if (_app is not null)
         {

@@ -1,0 +1,15 @@
+{
+  "entityType": "probe-deadline-after-activity",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "wait" } ] } },
+    "wait": {
+      "activity": "probe-settle",
+      "deadline": { "after": "00:00:04", "emit": "wait.timedOut" },
+      "on": { "wait.timedOut": [ { "to": "late" } ] }
+    },
+    "late": { }
+  }
+}

@@ -26,6 +26,7 @@
   <ItemGroup>
     <Content Include="Examples\**\*.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures\**\*.*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Statecharts\Probes\*.statechart.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

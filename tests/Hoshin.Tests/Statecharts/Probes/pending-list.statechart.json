@@ -1,0 +1,10 @@
+{
+  "entityType": "probe",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "waiting",
+  "states": {
+    "waiting": { "on": { "go": [ { "to": "done" } ] } },
+    "done": { "terminal": true }
+  }
+}
