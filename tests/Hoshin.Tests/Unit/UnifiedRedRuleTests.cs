@@ -210,6 +210,7 @@ public sealed class UnifiedRedRuleTests
         public string? CodeHead(string dir, IReadOnlyList<string> excludeRelativePaths) => HeadSha;
         public string? LastCommitForPath(string dir, string relativePath) => HeadSha;
         public string? RemoteUrl(string dir, string remote) => null;
+        public string? BlobId(string dir, string rev, string path) => null;
         public List<string> DirtyPaths(string dir, IReadOnlyList<string>? exclude = null) => [];
         public List<string> ChangedPaths(string dir, IReadOnlyList<string> paths) => [];
         public List<string> TrackedChanges(string dir) => [];
@@ -244,5 +245,6 @@ public sealed class UnifiedRedRuleTests
         }
 
         public GitResult Push(string dir, string remote, string refSpec) => new(true, 0, "", "");
+        public GitResult CreateBranch(string dir, string branch, string fromRef) => new(true, 0, "", "");
     }
 }

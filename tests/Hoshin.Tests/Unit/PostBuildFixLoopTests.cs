@@ -516,6 +516,9 @@ public sealed class PostBuildFixLoopTests
 
         public Hoshin.Workflow.Git.GitResult Push(string dir, string remote, string refSpec) =>
             new(true, 0, "", "");
+
+        public Hoshin.Workflow.Git.GitResult CreateBranch(string dir, string branch, string fromRef) =>
+            new(true, 0, "", "");
     }
 
     private static void SeedAcceptedPlan(string copyRoot, string changeFolder, string changeName, string repoName, string taskJson)

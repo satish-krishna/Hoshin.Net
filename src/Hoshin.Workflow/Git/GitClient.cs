@@ -618,6 +618,9 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     public string? RemoteUrl(string dir, string remote) =>
         Out(dir, ["remote", "get-url", remote]);
 
+    public string? BlobId(string dir, string rev, string path) =>
+        Out(dir, ["--literal-pathspecs", "rev-parse", "--verify", "--quiet", $"{rev}:{path}"]);
+
     public string PorcelainStatusZ(string dir)
     {
         var r = Run(dir, ["status", "--porcelain=v1", "-z", "-uall"]);
@@ -673,4 +676,7 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
 
     public GitResult Push(string dir, string remote, string refSpec) =>
         Run(dir, ["push", remote, refSpec]);
+
+    public GitResult CreateBranch(string dir, string branch, string fromRef) =>
+        Run(dir, ["branch", "--no-track", branch, fromRef]);
 }

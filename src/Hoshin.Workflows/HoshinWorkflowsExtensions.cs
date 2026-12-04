@@ -1,5 +1,9 @@
+using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Definitions;
+using Hoshin.Workflows.Git;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shokunin.Hosting;
 
 namespace Hoshin.Workflows;
@@ -10,6 +14,7 @@ public static class HoshinWorkflowsExtensions
     /// <summary>
     /// Registers the Hoshin workflows. Each activity is added here with <see cref="ActivityCatalog.Register"/> as its task lands.
     /// The two charts are published on host start when the catalog lacks them.
+    /// The git roles are the process-backed <see cref="ProcessGitClient"/>, one instance behind every role; a host that registers its own roles first keeps them.
     /// </summary>
     public static IShokuninBuilder AddHoshinWorkflows(this IShokuninBuilder builder)
     {
@@ -19,6 +24,15 @@ public static class HoshinWorkflowsExtensions
             ActivityCatalog.RegisterChart(builder, entityType, json);
         }
 
+        var services = builder.Services;
+        services.TryAddSingleton<ICommandRunner, ProcessCommandRunner>();
+        services.TryAddSingleton<ProcessGitClient>();
+        services.TryAddSingleton<IGitQuery>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<IGitStatus>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<IGitBranches>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<IGitCommitter>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<ChangeGit>();
+        services.TryAddSingleton<Reconcile>();
         return builder;
     }
 }
