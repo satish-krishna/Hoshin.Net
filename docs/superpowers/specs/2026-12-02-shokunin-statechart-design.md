@@ -23,6 +23,7 @@ The proposal: Hoshin keeps the capability no other tool provides (documents, Red
 - **The work skills stay reusable.** Intent, spec, plan, context, review, fix, implement (and the new scaffold, write-tests and plan-review procedures) describe how to do the work and carry no workflow mechanics. The workflow-control skills (build, accept, decline, done, reopen, override, retry, abandon, setup) are dropped; the statechart is the workflow.
 - **One change per product repository at a time.** A repository entity in the host holds the rule ("One change per product repository").
 - **No git worktrees.** Changes build in the product repository's checkout, one at a time, and Red is observed in place.
+- **Shokunin lifts its runtime limits before Hoshin builds on them (2026-12-03).** The prototype ran into four limits of Shokunin's runtime, and the chart in this document works around each of them. The engineer decided not to make those workarounds permanent: Shokunin changes first, and the Hoshin build-out starts once it has. The requests, in order of need: (1) recover pending deadline timers on host start, a correctness gap rather than an ergonomic one; (2) let an activity that finishes without an event write its payload and settle the entity in its state, which folds each Kata step back into one state and lets a waiting state (`awaitingRepos`, `stopped`, a decision state after drift) claim or release on entry without staying `InProgress`; (3) let a terminal state run an activity before the entity closes, which removes `finishing`; (4) optionally, hold a command that arrives while an activity is in flight until the entity settles, instead of dropping it. Until they land, the states and protocols below describe the chart as it would have to be on Shokunin v0.2.0, and each workaround names the limit it exists for, so it can be removed when that limit goes. If a request is declined, its workaround becomes the design.
 - **Skill output is checkable outside the statechart.** The skills plugin ships a `hoshin check <document>` command on the judge steps' validator ("Skills").
 
 ## Approaches considered
@@ -118,7 +119,7 @@ The attempt counter advances when a failed task is retried inside the build loop
 - **A state either works or waits, never both.** An activity that raises no event leaves the entity `InProgress` for good, and `ActivityStartupRecovery` relaunches it on every host start. So every activity raises an event into the next state, and a waiting state (a decision state, `stopped`, `buildStuck`, a `*Running` state) has no activity. Releasing on the way into `stopped` is `stopping`'s work, not `stopped`'s.
 - **An activity writes entity data only together with the event it raises.** Data an activity returns without an event is discarded. This is why a Kata step is two states ("Three kinds of step").
 
-These are workarounds for today's runtime, not choices Hoshin wants. "Open questions" asks whether Shokunin should lift them instead.
+These are workarounds for Shokunin v0.2.0, not choices Hoshin wants. The engineer decided Shokunin lifts these limits first ("Decisions"); With request 2 a waiting state may carry an entry activity that settles without an event, so `stopping`, `driftRelease`, and the request and running split of each Kata step go away (`hoshin-repo`'s transitional states go too only if a self-transition re-runs the entry activity, which the request should ask about); with request 3, `finishing` goes away.
 
 ### Three kinds of step
 
@@ -369,7 +370,6 @@ If any of these fails, revise this design before going further. Until the protot
 
 ## Open questions
 
-- **Work around the runtime, or change it.** The chart carries `finishing`, `stopping`, `driftRelease`, a request state per Kata step and three activity states in `hoshin-repo` because Shokunin writes activity data only with an event, runs no activity on terminal states, and treats an event-less activity as never finished. It also loses deadline timers on restart. Either Hoshin keeps these workarounds as permanent chart patterns, or Shokunin lifts the limits first and the chart shrinks by about a third. Shokunin v0.2.0 changed packaging only and none of these. The engineer decides.
 - How the Workbench learns of a new run request: polling `GET /v1/entities` and reading each waiting entity (works today; the prototype's driver did it every 2 s), or a push channel Shokunin does not have.
 - Whether the scaffold check ("every body only throws") can be language-neutral, or needs a check per language. On the light track it rarely arises: in the prototype every task changed an existing method body and scaffold had nothing to write in all eight runs.
 - Whether multi-repository changes are in the first release, or follow once both tracks work for one repository.
