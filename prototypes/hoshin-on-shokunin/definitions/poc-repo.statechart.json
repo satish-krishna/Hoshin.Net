@@ -1,0 +1,99 @@
+{
+  "entityType": "poc-repo",
+  "version": 1,
+  "dataSchema": {
+    "type": "object",
+    "required": [
+      "path"
+    ],
+    "properties": {
+      "path": {
+        "type": "string"
+      },
+      "holder": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "queue": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "claimant": {
+        "type": "string"
+      },
+      "releaser": {
+        "type": "string"
+      }
+    }
+  },
+  "initial": "free",
+  "states": {
+    "free": {
+      "on": {
+        "claim": [
+          {
+            "to": "granting"
+          }
+        ]
+      }
+    },
+    "granting": {
+      "activity": "repo-grant",
+      "on": {
+        "granted": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    },
+    "held": {
+      "on": {
+        "claim": [
+          {
+            "to": "queueing"
+          }
+        ],
+        "release": [
+          {
+            "to": "releasing"
+          }
+        ]
+      }
+    },
+    "queueing": {
+      "activity": "repo-queue",
+      "on": {
+        "queued": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    },
+    "releasing": {
+      "activity": "repo-release",
+      "on": {
+        "freed": [
+          {
+            "to": "free"
+          }
+        ],
+        "handed": [
+          {
+            "to": "held"
+          }
+        ],
+        "release.ignored": [
+          {
+            "to": "held"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+<Project>
+  <!-- Deliberately does not import the repository's Directory.Build.props: the prototype is throwaway and is not held to Hoshin's analyzer and warnings-as-errors settings. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The sibling Shokunin checkout. Found by walking up from here, so the same project file works from the main checkout and from a worktree under .claude/worktrees. Override with -p:ShokuninRoot=... -->
+    <ShokuninRoot Condition="'$(ShokuninRoot)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), 'shokunin\Shokunin.sln'))\shokunin</ShokuninRoot>
+  </PropertyGroup>
+</Project>
