@@ -36,6 +36,13 @@ public abstract partial class ActivityStep(ILogger logger, IEntityStore entities
             var entity = entities.Load(input.EntityId)
                 ?? throw new InvalidOperationException($"Entity '{input.EntityId}' does not exist.");
             state = entity.State;
+            if (entity.Seq != seq)
+            {
+                // A handled external command moved the entity after launch; the epoch gate drops this result, so the side effects must not run.
+                LogSuperseded(logger, GetType().Name, input.EntityId, seq, entity.Seq);
+                return new ActivityOutput(null, null);
+            }
+
             var result = await Run(new ActivityContext(input.EntityId, seq, state, input.Data), ctx.CancellationToken);
             return new ActivityOutput(result.Event, result.Payload);
         }
@@ -58,4 +65,7 @@ public abstract partial class ActivityStep(ILogger logger, IEntityStore entities
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Step} failed for {Entity} in {State}")]
     private static partial void LogStepFailed(ILogger logger, Exception ex, string step, string entity, string? state);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Step} for {Entity} was superseded (launched at seq {LaunchSeq}, entity is at {CurrentSeq}); not run")]
+    private static partial void LogSuperseded(ILogger logger, string step, string entity, long launchSeq, long currentSeq);
 }

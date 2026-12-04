@@ -3,6 +3,11 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Hoshin.Workflows.Activities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Shokunin.Statecharts.Durable;
+using Shokunin.Workflows.Binding;
+using WorkflowCore.Models;
+using ActivityResult = Hoshin.Workflows.Activities.ActivityResult;
 using Shokunin.Hosting;
 using Shokunin.Statecharts.Runtime;
 using Xunit;
@@ -172,5 +177,58 @@ public sealed class ActivityStepTests
     {
         protected override Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct) =>
             throw new InvalidOperationException("boom");
+    }
+}
+
+public sealed class ActivityStepSupersededTests
+{
+    private sealed class FixedStore(EntityInstance entity) : IEntityStore
+    {
+        public EntityInstance? Load(string id) => entity;
+        public void Create(EntityInstance e) => throw new NotSupportedException();
+        public void Save(EntityInstance e) => throw new NotSupportedException();
+        public void AppendLog(TransitionRecord record) => throw new NotSupportedException();
+        public void SaveWithLog(EntityInstance e, TransitionRecord record) => throw new NotSupportedException();
+        public IReadOnlyList<TransitionRecord> Log(string id) => throw new NotSupportedException();
+    }
+
+    private sealed class CountingStep(IEntityStore entities) : ActivityStep(NullLogger.Instance, entities)
+    {
+        public int Runs { get; private set; }
+
+        protected override Task<ActivityResult> Run(ActivityContext ctx, CancellationToken ct)
+        {
+            Runs++;
+            return Task.FromResult(ActivityResult.Raise("go"));
+        }
+    }
+
+    private static async Task<(JsonObject Data, int Runs)> Execute(long entitySeq)
+    {
+        var entity = new EntityInstance { Id = "e1", EntityType = "t", DefinitionId = "t", DefinitionVersion = 1, CreatedUtc = DateTime.UtcNow, State = "a", Seq = entitySeq };
+        var step = new CountingStep(new FixedStore(entity)) { Binder = new JsonPathBinder() };
+        var data = new JsonObject { ["entityId"] = "e1", ["data"] = new JsonObject() };
+        var ctx = new StepExecutionContext { Workflow = new WorkflowInstance { Data = data, Reference = ActivityConventions.BuildReference("e1", 5) } };
+
+        await step.RunAsync(ctx);
+        return (data, step.Runs);
+    }
+
+    [Fact]
+    public async Task Run_is_skipped_when_the_entity_moved_on_after_launch()
+    {
+        var (data, runs) = await Execute(entitySeq: 6);
+
+        Assert.Equal(0, runs);
+        Assert.Null(data["event"]);
+    }
+
+    [Fact]
+    public async Task Run_executes_when_the_entity_is_at_the_launch_epoch()
+    {
+        var (data, runs) = await Execute(entitySeq: 5);
+
+        Assert.Equal(1, runs);
+        Assert.Equal("go", data["event"]!.GetValue<string>());
     }
 }
