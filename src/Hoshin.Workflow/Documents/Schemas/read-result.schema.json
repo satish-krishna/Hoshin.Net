@@ -80,6 +80,7 @@
         "test": { "anyOf": [{ "$ref": "#/definitions/strings" }, { "type": "null" }] },
         "compile": { "anyOf": [{ "$ref": "#/definitions/strings" }, { "type": "null" }] },
         "timeout": { "type": "integer", "minimum": 1 },
+        "signatures": { "$ref": "#/definitions/strings" },
         "sections": {
           "type": "array",
           "items": {

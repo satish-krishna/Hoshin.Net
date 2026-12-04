@@ -42,6 +42,8 @@ A `test` or `compile` that is not a list, or is an empty list, or holds an item 
 
 Every plan task declares its `kind`, which alone decides how the build verifies it; nothing about a task is inferred from its other fields. It also lists the paths it changes, in `creates` (files it adds), `updates` (files it changes) and `deletes` (files it removes), each a list of paths from the repository's root: `/`-separated, not absolute, with no `.` or `..` segment, naming a file, never a folder. A task names at least one path and no path twice. `files` is not a field; a task that uses it is refused with what to write instead.
 
+A plan task may also hold `signatures`, a list of non-empty strings: each public type or member the task adds or changes, as it will be declared. The build writes them in its scaffold step, which it skips for a task that has none, so a task that changes only bodies leaves the field out. An empty string, or a `signatures` that is not a list, is a problem `check` reports. `read --json` prints `signatures` only for a task that lists at least one.
+
 | `kind` | `test` and `compile` | Verified by |
 |---|---|---|
 | `red-green` | `test` required | the test failing before the production change and passing after it: a `test(<scope>)` commit, then a `<type>(<scope>)` commit |
