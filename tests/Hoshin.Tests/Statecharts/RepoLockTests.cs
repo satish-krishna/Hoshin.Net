@@ -10,7 +10,7 @@ namespace Hoshin.Tests.Statecharts;
 public sealed class RepoLockTests
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
-    private const string Repo = "repo-alpha";
+    private static readonly string Repo = Hoshin.Workflows.Steps.RepoLock.EntityId(Path);
     private const string Path = "C:/work/Alpha";
 
     private static JsonNode LightSchema() =>
@@ -318,6 +318,39 @@ public sealed class RepoLockTests
 
         await InState(host, "change-a", "taskStart");
         await Held(host, "change-a");
+    }
+
+    [Fact]
+    public async Task The_claim_derives_the_repository_entity_from_the_repo_path_and_writes_it_back()
+    {
+        await using var host = await Host();
+        await Create(host, "change-a", "probe-change", new JsonObject { ["repo"] = Path });
+
+        await Start(host, "change-a");
+
+        var change = await InState(host, "change-a", "taskStart");
+        Assert.Equal(Repo, change["data"]!["repoEntity"]!.GetValue<string>());
+        await Held(host, "change-a");
+        await host.Command("change-a", "drift-a", "drift", new JsonObject());
+        await host.WaitFor(Repo, e => e["state"]!.GetValue<string>() == "free", Wait);
+    }
+
+    [Fact]
+    public async Task A_client_sent_repository_entity_that_differs_from_the_derived_one_is_refused()
+    {
+        await using var host = await Host();
+        await Create(host, "change-a", "probe-change", new JsonObject { ["repo"] = Path, ["repoEntity"] = "repo-elsewhere" });
+
+        await Start(host, "change-a");
+
+        var change = await InState(host, "change-a", "errored");
+        var error = change["data"]!["lastError"]!.GetValue<string>();
+        Assert.Contains("repo-elsewhere", error, StringComparison.Ordinal);
+        Assert.Contains(Repo, error, StringComparison.Ordinal);
+        using var none = await host.Client.GetAsync("/v1/entities/repo-elsewhere");
+        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
+        using var noneEither = await host.Client.GetAsync("/v1/entities/" + Repo);
+        Assert.Equal(HttpStatusCode.NotFound, noneEither.StatusCode);
     }
 
     [Theory]

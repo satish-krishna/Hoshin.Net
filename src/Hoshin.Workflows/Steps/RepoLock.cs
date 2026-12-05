@@ -29,20 +29,28 @@ public sealed class RepoLock(EntityCommands commands)
     }
 
     /// <summary>
-    /// The change side of a claim. Makes sure the repository entity exists (the first claim creates it), then submits <c>claim</c> with this launch's seq as
-    /// <c>claimSeq</c> and settles with the same value written to the change: the repository answers with <c>repos.granted</c>, which the change takes only
-    /// once <c>claimSeq</c> is written, so an early grant is held, not lost.
+    /// The change side of a claim. The host owns the lock's identity: it derives the repository entity id from <c>repo</c> with <see cref="EntityId"/> and writes it
+    /// to the change as <c>repoEntity</c>, which the release reads. A client that sends a <c>repoEntity</c> that differs from the derived id is refused, because two ids
+    /// for one checkout would let two changes build in it. The activity makes sure the repository entity exists (the first claim creates it), then submits <c>claim</c>
+    /// with this launch's seq as <c>claimSeq</c> and settles with the same value written to the change: the repository answers with <c>repos.granted</c>, which the
+    /// change takes only once <c>claimSeq</c> is written, so an early grant is held, not lost.
     /// </summary>
     public async Task<ActivityResult> ClaimHold(ActivityContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var repoEntity = ctx.Str("repoEntity");
-        await commands.Ensure(repoEntity, RepoType, new JsonObject { ["path"] = ctx.Str("repo") });
+        var repoPath = ctx.Str("repo");
+        var repoEntity = EntityId(repoPath);
+        if (ctx.OptStr("repoEntity") is { Length: > 0 } sent && !string.Equals(sent, repoEntity, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"The change sent repoEntity '{sent}', but the repository lock id for {repoPath} is '{repoEntity}'; send repo only, and the host derives the id.");
+        }
+
+        await commands.Ensure(repoEntity, RepoType, new JsonObject { ["path"] = repoPath });
         var payload = new JsonObject { ["claimant"] = ctx.EntityId, ["claimSeq"] = ctx.Seq };
         var status = await commands.Submit($"claim-{repoEntity}-{ctx.EntityId}-{ctx.Seq}", repoEntity, "claim", payload);
         return status == CommandStatus.DroppedUnhandled
             ? throw new InvalidOperationException($"{repoEntity} takes no claim in its current state; the change would wait for a grant that cannot come.")
-            : ActivityResult.Settle(new JsonObject { ["claimSeq"] = ctx.Seq });
+            : ActivityResult.Settle(new JsonObject { ["claimSeq"] = ctx.Seq, ["repoEntity"] = repoEntity });
     }
 
     /// <summary>
