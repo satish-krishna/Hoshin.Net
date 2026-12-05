@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Git;
@@ -28,6 +29,7 @@ public static class HoshinWorkflowsExtensions
         }
 
         ActivityCatalog.Register(builder, RequestRunStep.Id, typeof(RequestRunStep));
+        ActivityCatalog.Register(builder, JudgeDraftStep.Id, typeof(JudgeDraftStep));
 
         var services = builder.Services;
         services.TryAddSingleton<ICommandRunner, ProcessCommandRunner>();
@@ -40,7 +42,11 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<Reconcile>();
         services.TryAddSingleton<IJsonSchemaValidator, EmbeddedSchemaValidator>();
         services.TryAddSingleton<PlanReader>();
+        services.TryAddSingleton<IntentReader>();
+        services.TryAddSingleton<SpecReader>();
+        services.TryAddSingleton<CrossChecker>();
         services.TryAddSingleton<RunRequester>();
+        services.TryAddSingleton<DraftJudge>();
         return builder;
     }
 }
