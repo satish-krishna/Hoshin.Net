@@ -1,6 +1,7 @@
 using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Documents;
+using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Definitions;
@@ -41,6 +42,8 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<ChangeGit>();
         services.TryAddSingleton<Reconcile>();
         services.TryAddSingleton<IJsonSchemaValidator, EmbeddedSchemaValidator>();
+        services.TryAddSingleton<IFileSystem, PhysicalFileSystem>();
+        services.TryAddSingleton<PlanBaseRules>();
         services.TryAddSingleton<PlanReader>();
         services.TryAddSingleton<IntentReader>();
         services.TryAddSingleton<SpecReader>();

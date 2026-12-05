@@ -19,9 +19,8 @@ namespace Hoshin.Workflows.Steps;
 /// </summary>
 public sealed class DraftJudge(
     ChangeGit git,
-    IGitQuery query,
     IGitStatus status,
-    IGitBranches branches,
+    PlanBaseRules baseRules,
     IntentReader intentReader,
     SpecReader specReader,
     PlanReader planReader,
@@ -138,9 +137,11 @@ public sealed class DraftJudge(
                 found.AddRange(crossChecker.CheckChange([new ChangeDoc(specFile, spec), new ChangeDoc(file, read)]));
             }
 
+            found.AddRange(LightTrackBounds.Check(read, file));
+
             if (found.Count == 0)
             {
-                found.AddRange(BaseProblems(ctx, file, read));
+                found.AddRange(baseRules.Check(ctx.Str("masterRepo"), _ => ctx.Str("repo"), ctx.Str("base"), file, read));
             }
 
             problems.AddRange(found);
@@ -149,31 +150,6 @@ public sealed class DraftJudge(
         {
             problems.Add(new Problem(file, 1, e.Message));
         }
-    }
-
-    /// <summary>The plan's paths against the product repository's base branch, and its path classes against each task's kind. The light track has one product repository.</summary>
-    private List<Problem> BaseProblems(ActivityContext ctx, string file, PlanReadResult read)
-    {
-        var repo = ctx.Str("repo");
-        var baseBranch = ctx.Str("base");
-        var revision = branches.BaseRevision(repo, baseBranch);
-        var problems = new List<Problem>();
-        foreach (var task in read.Document.Tasks)
-        {
-            var messages = PlanPathRules.KindProblems(task, WorkflowPlan.DefaultTestPatterns, PlanPathRules.DefaultDocPatterns);
-            if (revision is null)
-            {
-                messages.Add($"task {task.Id}: the base branch {baseBranch} of {repo} can't be read, so its paths can't be checked: fetch it");
-            }
-            else
-            {
-                messages.AddRange(PlanPathRules.BaseProblems(task, baseBranch, p => query.ExistsAt(repo, revision, p), p => status.IsIgnored(repo, p)));
-            }
-
-            problems.AddRange(messages.Select(m => new Problem(file, task.Line, m)));
-        }
-
-        return problems;
     }
 
     /// <summary>Files under the change folder, other than the three documents, that git does not already carry unchanged. Ignored files are not strays.</summary>

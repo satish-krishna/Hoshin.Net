@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using Hoshin.Tests.Unit;
 using Hoshin.Workflow.Changes;
+using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Documents;
+using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Git;
@@ -97,7 +99,7 @@ public sealed class JudgeDraftStepTests : IDisposable
     public JudgeDraftStepTests()
     {
         _git = new ChangeGit(_client, _client, _client, _client);
-        _judge = new DraftJudge(_git, _client, _client, _client, TestServices.IntentReader, TestServices.SpecReader, TestServices.PlanReader, new CrossChecker());
+        _judge = new DraftJudge(_git, _client, new PlanBaseRules(_client, _client, _client, new PhysicalFileSystem()), TestServices.IntentReader, TestServices.SpecReader, TestServices.PlanReader, new CrossChecker());
         _master = TestGitFixture.InitRepo(Path.Combine(_tmp.Path, "master"), new Dictionary<string, string> { ["README.md"] = "# master\n" });
         _product = TestGitFixture.InitRepo(Path.Combine(_tmp.Path, "app"), new Dictionary<string, string> { ["config/app.json"] = "{}\n" });
         WriteDocs();
@@ -218,6 +220,62 @@ public sealed class JudgeDraftStepTests : IDisposable
 
         Assert.Equal("draft.invalid", result.Event);
         Assert.Contains(ProblemsOf(result), p => p.Contains("config/missing.json", StringComparison.Ordinal));
+    }
+
+    private static string Task(int n, string repo = "app", string covers = "") =>
+        $$"""
+
+        ### T{{n}}: Step {{n}}
+
+        ```jsonc
+        { "id": "T{{n}}", "kind": "no-test", "updates": ["config/app.json"], "repo": "{{repo}}",
+          "depends_on": [], "covers": [{{covers}}] }
+        ```
+
+        #### Change
+
+        Step.
+
+        #### Tests
+
+        Test it first.
+        """;
+
+    [Fact]
+    public void Plan_with_four_tasks_is_invalid_and_commits_nothing()
+    {
+        WriteDocs(plan: PlanTemplate.Replace("@COVERS@", "R1.1", StringComparison.Ordinal) + Task(2) + Task(3) + Task(4));
+        var before = Commits();
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("draft.invalid", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("allows at most 3 tasks", StringComparison.Ordinal));
+        Assert.Equal(before, Commits());
+    }
+
+    [Fact]
+    public void Plan_across_two_repositories_is_invalid_and_commits_nothing()
+    {
+        WriteDocs(plan: PlanTemplate.Replace("@COVERS@", "R1.1", StringComparison.Ordinal) + Task(2, repo: "other"));
+        var before = Commits();
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("draft.invalid", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("must touch a single repository, found: app, other", StringComparison.Ordinal));
+        Assert.Equal(before, Commits());
+    }
+
+    [Fact]
+    public void Configured_test_patterns_in_the_marker_are_honored()
+    {
+        TestGitFixture.Write(Path.Combine(_master, ".hoshin.json"), """{ "testPatterns": ["config/**"] }""");
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("draft.invalid", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("is a test path", StringComparison.Ordinal));
     }
 
     [Fact]
