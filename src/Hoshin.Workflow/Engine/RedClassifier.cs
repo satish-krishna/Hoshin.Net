@@ -110,6 +110,18 @@ public static partial class RedClassifier
         return new RedClassification(RedKind.AssertionFailure, true, "observed");
     }
 
+    /// <summary>
+    /// Classifies a run of tests that were written against committed stubs. The tests must compile, so a missing symbol means the tests call something the stubs
+    /// do not declare: that is <see cref="RedKind.MissingSymbol"/> but not valid Red. Every other outcome is <see cref="Classify"/>'s.
+    /// </summary>
+    public static RedClassification ClassifyAgainstStubs(AllowListedCommandResult result, IReadOnlyList<string>? prodPaths = null)
+    {
+        var classification = Classify(result, prodPaths);
+        return classification.Kind == RedKind.MissingSymbol
+            ? classification with { IsValidRed = false, Summary = $"not observed: the tests do not compile against the stubs ({classification.Summary})" }
+            : classification;
+    }
+
     /// <summary>Maps a <see cref="RedKind"/> onto the <c>hoshin red record</c> wire outcome values preserved by CLIENTS.md.</summary>
     public static string ToRedRecordOutcome(RedKind kind) => kind switch
     {

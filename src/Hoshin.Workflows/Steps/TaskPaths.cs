@@ -19,6 +19,7 @@ public static class TaskPaths
     /// <summary>The task's created and updated paths that are not test files.</summary>
     public static List<string> ProductionFiles(ParsedTask task) => [.. Changed(task).Where(p => !IsTest(task, p))];
 
-    private static bool IsTest(ParsedTask task, string path) =>
+    /// <summary>Whether <paramref name="path"/> is a test file for <paramref name="task"/>: it matches the default test patterns or is a test file in the task's test command.</summary>
+    public static bool IsTest(ParsedTask task, string path) =>
         TestPathClassifier.IsTestPath(path, WorkflowPlan.DefaultTestPatterns, task.Test is { Length: > 0 } argv ? TestPathClassifier.ExtractTestFilesFromArgv(argv) : null);
 }

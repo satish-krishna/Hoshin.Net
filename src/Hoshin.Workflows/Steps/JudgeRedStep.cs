@@ -70,7 +70,7 @@ public sealed class RedJudge(
         }
 
         var result = runner.Run(repo, argv, TestTimeout);
-        var red = RedClassifier.Classify(result, TaskPaths.ProductionFiles(task));
+        var red = RedClassifier.ClassifyAgainstStubs(result, TaskPaths.ProductionFiles(task));
         if (!red.IsValidRed)
         {
             return Raise("red.failed", ctx, judgedKey, [$"`{string.Join(' ', argv)}`: {red.Summary}\n{result.Tail()}"]);
@@ -106,10 +106,9 @@ public sealed class RedJudge(
             return [$"the write-tests run changed nothing: task {task.Id} lists tests to write"];
         }
 
-        var allowed = TaskPaths.TestFiles(task).ToHashSet(StringComparer.Ordinal);
-        var outside = changed.Where(p => !allowed.Contains(p)).ToList();
+        var outside = changed.Where(p => !TaskPaths.IsTest(task, p)).ToList();
         return outside.Count > 0
-            ? [$"the write-tests run changed files outside task {task.Id}'s test files: {string.Join(", ", outside)}"]
+            ? [$"the write-tests run changed files that are not test files: {string.Join(", ", outside)}"]
             : [];
     }
 

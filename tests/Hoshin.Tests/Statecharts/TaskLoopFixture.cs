@@ -91,7 +91,7 @@ internal sealed class TaskLoopFixture : IDisposable
 
     private readonly TempDir _tmp = new("hoshin-taskloop-");
 
-    public TaskLoopFixture(Func<string, string>? editPlan = null)
+    public TaskLoopFixture(Func<string, string>? editPlan = null, Dictionary<string, string>? productFiles = null)
     {
         Client = new ProcessGitClient(new ProcessCommandRunner());
         Git = new ChangeGit(Client, Client, Client, Client);
@@ -105,7 +105,7 @@ internal sealed class TaskLoopFixture : IDisposable
             });
         Product = TestGitFixture.InitRepo(
             Path.Combine(_tmp.Path, "app"),
-            new Dictionary<string, string> { ["src/Greeter.cs"] = ExistingSource + "\n" });
+            productFiles ?? new Dictionary<string, string> { ["src/Greeter.cs"] = ExistingSource + "\n" });
     }
 
     public ProcessGitClient Client { get; }

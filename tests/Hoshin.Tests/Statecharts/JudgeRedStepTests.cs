@@ -111,6 +111,32 @@ public sealed class JudgeRedStepTests : IDisposable
     }
 
     [Fact]
+    public void Missing_symbol_compile_error_is_not_Red()
+    {
+        Write("tests/GreeterTests.cs", "public class GreeterTests { }\n");
+        _runner.Output = "tests/GreeterTests.cs(9,20): error CS1061: 'Greeter' does not contain a definition for 'Shout'";
+        var before = Commits();
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("red.failed", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("CS1061", StringComparison.Ordinal));
+        Assert.Equal(before, Commits());
+    }
+
+    [Fact]
+    public void A_shared_test_helper_is_still_Red()
+    {
+        Write("tests/GreeterTests.cs", "public class GreeterTests { }\n");
+        Write("tests/Helpers.cs", "public static class Helpers { }\n");
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("red.observed", result.Event);
+        Assert.Equal(["tests/GreeterTests.cs", "tests/Helpers.cs"], TestGitFixture.Git(_fx.Product, "show", "--name-only", "--format=", "HEAD").Split('\n'));
+    }
+
+    [Fact]
     public void Passing_tests_are_not_Red()
     {
         Write("tests/GreeterTests.cs", "public class GreeterTests { }\n");
