@@ -58,14 +58,14 @@ public static class RunBriefs
         b.AppendLine();
         b.AppendLine(CultureInfo.InvariantCulture, $"The code to change is in the product repository at {ctx.OptStr("repo") ?? ctx.Str("masterRepo")}, whose base branch is {ctx.OptStr("base") ?? "its default branch"}. Plan tasks name their repository and list their paths from that repository's root.");
         b.AppendLine();
-        b.AppendLine("The engineer is at the console: when something is unclear, ask them. End with the short hand-over summary the skill describes.");
+        b.AppendLine("End with the short hand-over summary the skill describes.");
         return b.ToString();
     }
 
     private static string Scaffold(ActivityContext ctx, ParsedTask task)
     {
         var b = TaskHeader(ctx, task, "scaffold");
-        b.AppendLine("The step: write the signatures. In the task's production files, add or change the types and members the task lists below, each new or changed member with a body that is only `throw new NotImplementedException();`. The task's tests are written by the next step, and the logic by the one after it.");
+        b.AppendLine("The step: write the signatures. In the task's production files, add or change the types and members the task lists below, each new or changed member with a body that is only `throw new NotImplementedException();`.");
         b.AppendLine();
         b.AppendLine(task.Signatures.Count > 0 ? "Signatures:" : "The task lists no signatures: change nothing and say so.");
         foreach (var signature in task.Signatures)
@@ -81,7 +81,7 @@ public static class RunBriefs
     private static string WriteTests(ActivityContext ctx, ParsedTask task)
     {
         var b = TaskHeader(ctx, task, "write-tests");
-        b.AppendLine("The step: write the tests. In the task's test files, write the tests that prove the scenarios this task covers in spec.md, against the signatures already in the production files. The production code is the next step's.");
+        b.AppendLine("The step: write the tests. In the task's test files, write the tests that prove the scenarios this task covers in spec.md, against the signatures already in the production files.");
         b.AppendLine();
         b.AppendLine(CultureInfo.InvariantCulture, $"Run {TestCommand(task)} and confirm the new tests compile and fail for the right reason: an assertion about the missing behavior or a NotImplementedException, not a compile error. Reply with the tests you wrote and how they failed.");
         return b.ToString();

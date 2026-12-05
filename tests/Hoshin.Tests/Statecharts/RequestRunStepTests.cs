@@ -335,7 +335,7 @@ public sealed class RequestRunStepTests : IDisposable
             var brief = RunBriefs.For(step, ctx, step is KataStep.Draft or KataStep.Review ? null : plan[1]);
 
             Assert.False(string.IsNullOrWhiteSpace(brief), state);
-            foreach (var word in new[] { "never commit", "push", "deny", "do not commit", "permission" })
+            foreach (var word in new[] { "never commit", "push", "deny", "do not commit", "permission", "next step", "after it", "ask them", "ask the", "ask_user", "ask a question" })
             {
                 Assert.DoesNotContain(word, brief, StringComparison.OrdinalIgnoreCase);
             }
