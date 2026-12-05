@@ -108,7 +108,7 @@
 2 draftRunning --kata.done--> judgeDraft at 17:42:06
 3 judgeDraft --step.error--> stuck at 17:42:06
 
-## repo-c--users-psati-appdata-local-temp-claude-s-184413349633-scratchpad-poc-run-product-b (poc-repo): free
+## repo-poc-run-product-b (poc-repo): free
 0 free --claim--> granting at 17:43:35
 1 granting --granted--> held at 17:43:35
 2 held --claim--> queueing at 17:43:39
@@ -162,7 +162,7 @@
 24 judgeGreen --task.passed--> finishing at 17:40:21
 25 finishing --released--> done at 17:40:21
 
-## repo-c--users-psati-appdata-local-temp-claude-s-184413349633-scratchpad-poc-run-product-a (poc-repo): free
+## repo-poc-run-product-a (poc-repo): free
 0 free --claim--> granting at 17:37:45
 1 granting --granted--> held at 17:37:45
 2 held --release--> releasing at 17:40:21
