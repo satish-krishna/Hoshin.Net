@@ -224,7 +224,10 @@ internal sealed class WalkPullRequests : IPullRequestClient
 
     public string? HostOf(string remote) => "example.test";
 
-    public string? SignInProblem(string cwd, string? host) => null;
+    /// <summary>The sign-in problem every check reports until a test clears it; null means signed in.</summary>
+    public volatile string? SignInFailure;
+
+    public string? SignInProblem(string cwd, string? host) => SignInFailure;
 
     public PullRequestRef? OpenPullRequest(string cwd, string branch)
     {

@@ -414,6 +414,11 @@
             "to": "writeTests"
           }
         ],
+        "tasks.done": [
+          {
+            "to": "review"
+          }
+        ],
         "task.blocked": [
           {
             "to": "buildStuck"

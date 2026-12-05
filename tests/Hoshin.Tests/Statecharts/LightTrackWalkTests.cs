@@ -120,6 +120,36 @@ public sealed class LightTrackWalkTests
     }
 
     [Fact]
+    public async Task A_publish_failure_is_retried_with_build_and_reaches_done()
+    {
+        using var world = new WalkWorld();
+        var change = world.Change("retry", tasks: 1);
+        await using var env = await WalkEnvironment.Start();
+        var host = env.Host;
+        var bench = new ScriptedWorkbench(host);
+        bench.Register(change);
+        env.PullRequests.SignInFailure = "gh is not signed in";
+        await Create(host, change);
+        await bench.Serve("retry", e => State(e) == "draftDecision");
+        await Accept(host, change);
+
+        var stopped = await bench.Serve("retry", e => State(e) == "stopped");
+
+        Assert.Contains("not signed in", stopped["data"]!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(env.PullRequests.Opened);
+        env.PullRequests.SignInFailure = null;
+        Assert.Equal("applied", await host.Command("retry", "build-retry", "build", new JsonObject()));
+        var done = await bench.Serve("retry", e => State(e) == "done" && e["status"]!.GetValue<string>() == "Completed");
+
+        Assert.Equal("Completed", done["status"]!.GetValue<string>());
+        Assert.Equal(["test(T1): add failing tests", "fix(T1): Greet"], Subjects(world.Product, "main..fix/retry"));
+        Assert.Equal(2, env.PullRequests.Opened.Count);
+        Assert.Equal(0, await TransitionsInto(host, "retry", "buildStuck"));
+        Assert.Equal(2, await TransitionsInto(host, "retry", "review"));
+        Assert.Equal("free", State(await host.WaitFor(change.RepoEntity, e => State(e) == "free", Wait)));
+    }
+
+    [Fact]
     public async Task Hand_edit_after_accept_returns_to_draftDecision()
     {
         using var world = new WalkWorld();

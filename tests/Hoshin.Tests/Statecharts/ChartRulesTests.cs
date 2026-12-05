@@ -367,6 +367,12 @@ public sealed class ChartRulesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tasks_done_at_task_start_goes_to_review()
+    {
+        Assert.Equal("review", await RoutesTo("taskStart", "tasks.done", new JsonObject()));
+    }
+
+    [Fact]
     public async Task Task_passed_goes_on_only_when_the_counters_say_so()
     {
         static JsonObject Counters(int? index, int? count) => new() { ["taskIndex"] = index, ["taskCount"] = count };

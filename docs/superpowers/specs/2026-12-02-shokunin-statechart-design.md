@@ -149,6 +149,7 @@ stateDiagram-v2
     taskStart --> scaffold: task.ready [task has signatures]
     taskStart --> writeTests: task.ready [no signatures]
     taskStart --> implement: task.ready [tests committed]
+    taskStart --> review: tasks.done [every task has a work commit]
     scaffold --> judgeScaffold: kata.done
     judgeScaffold --> writeTests: scaffold.passed
     judgeScaffold --> buildStuck: scaffold.failed
@@ -164,7 +165,7 @@ stateDiagram-v2
 
 `scaffold`, `writeTests` and `implement` are Kata steps; the three judges are judge steps. Any Kata or judge state can also raise `plan.changedAfterAccept` (to `planDecision`) or `step.error` (an activity that threw, to `buildStuck`), and each Kata step state can raise `<state>.timedOut` from its deadline; these are not drawn.
 
-`taskStart` is an activity that reads the current task from the accepted plan and from git and raises `task.ready` with `hasSignatures` and `testsCommitted`. It decides where the task starts, for three reasons:
+`taskStart` is an activity that reads the current task from the accepted plan and from git (the first plan task without a work commit, written as `taskIndex`) and raises `task.ready` with `hasSignatures` and `testsCommitted`; when every task has a work commit it raises `tasks.done` and the change goes to `review`, so a change stopped after the last task can be rebuilt. It decides where the task starts, for three reasons:
 
 - **Scaffold is skipped when the task adds or changes no signature.** In the prototype every task was a change to an existing method body, so all eight scaffold runs wrote nothing and committed an empty stubs commit, at about $0.09 and 16 s each. The plan states each task's signatures ("Skills"); an empty list sends the task straight to `writeTests`.
 - **A task resumes where it stopped.** `buildStuck` re-enters the loop through `taskStart`, never at `scaffold`. If the task's tests are already committed (the `test:` commit for this task is on the branch), the task resumes at `implement`. Re-entering at `scaffold` would add a second stubs commit, and the write-tests run would find nothing to change, so `judgeRed` would raise `red.failed` and the change would be stuck again.

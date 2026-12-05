@@ -23,6 +23,9 @@ public sealed class TaskStartStepTests : IDisposable
     [Fact]
     public void No_signatures_starts_at_writeTests()
     {
+        _fx.CheckoutChangeBranch();
+        _fx.CommitStep("T1", "work");
+
         var result = _starter.Start(_fx.Context("taskStart", taskIndex: 1));
 
         Assert.Equal("task.ready", result.Event);
@@ -30,6 +33,7 @@ public sealed class TaskStartStepTests : IDisposable
         Assert.False(TaskOf(result)["hasSignatures"]!.GetValue<bool>());
         Assert.False(TaskOf(result)["testsCommitted"]!.GetValue<bool>());
         Assert.Equal(2, result.Payload!["taskCount"]!.GetValue<int>());
+        Assert.Equal(1, result.Payload!["taskIndex"]!.GetValue<int>());
     }
 
     [Fact]
@@ -76,10 +80,55 @@ public sealed class TaskStartStepTests : IDisposable
         _fx.CheckoutChangeBranch();
         _fx.CommitStep("T1", "stubs");
         _fx.CommitStep("T1", "test");
+        _fx.CommitStep("T1", "work");
 
         var result = _starter.Start(_fx.Context("taskStart", taskIndex: 1));
 
+        Assert.Equal("T2", TaskOf(result)["id"]!.GetValue<string>());
         Assert.False(TaskOf(result)["testsCommitted"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void The_task_index_comes_from_git_not_from_the_entity()
+    {
+        _fx.CheckoutChangeBranch();
+        _fx.CommitStep("T1", "work");
+
+        var ahead = _starter.Start(_fx.Context("taskStart", taskIndex: 0));
+        var behind = _starter.Start(_fx.Context("taskStart", taskIndex: 1));
+
+        Assert.Equal(1, ahead.Payload!["taskIndex"]!.GetValue<int>());
+        Assert.Equal("T2", TaskOf(ahead)["id"]!.GetValue<string>());
+        Assert.Equal(1, behind.Payload!["taskIndex"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void The_first_task_without_a_work_commit_is_the_one_to_start()
+    {
+        _fx.CheckoutChangeBranch();
+        _fx.CommitStep("T1", "stubs");
+        _fx.CommitStep("T1", "test");
+        _fx.CommitStep("T2", "work");
+
+        var result = _starter.Start(_fx.Context("taskStart", taskIndex: 1));
+
+        Assert.Equal(0, result.Payload!["taskIndex"]!.GetValue<int>());
+        Assert.Equal("T1", TaskOf(result)["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Every_task_done_raises_tasks_done()
+    {
+        _fx.CheckoutChangeBranch();
+        _fx.CommitStep("T1", "work");
+        _fx.CommitStep("T2", "work");
+
+        var result = _starter.Start(_fx.Context("taskStart", taskIndex: 2));
+
+        Assert.Equal("tasks.done", result.Event);
+        Assert.Equal(2, result.Payload!["taskIndex"]!.GetValue<int>());
+        Assert.Equal(2, result.Payload!["taskCount"]!.GetValue<int>());
+        Assert.Equal(0, result.Payload!["attempt"]!.GetValue<int>());
     }
 
     [Fact]
@@ -132,13 +181,5 @@ public sealed class TaskStartStepTests : IDisposable
 
         Assert.Equal("draft.changedAfterAccept", result.Event);
         Assert.Null(_fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch));
-    }
-
-    [Fact]
-    public void A_task_index_past_the_plan_is_an_error()
-    {
-        var ex = Assert.Throws<InvalidOperationException>(() => _starter.Start(_fx.Context("taskStart", taskIndex: 2)));
-
-        Assert.Contains("taskIndex 2", ex.Message, StringComparison.Ordinal);
     }
 }

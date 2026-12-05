@@ -56,6 +56,22 @@ public sealed class TaskCommits(IGitQuery query)
         Find(repo, branch, baseRef, taskId, step) is not null;
 
     /// <summary>
+    /// Where the change stands, read from git: the index of the first plan task without a <c>Hoshin-Step: work</c> commit on <c>baseRef..branch</c>,
+    /// or <c>tasks.Count</c> when every task has one. The one owner of that read; the entity's <c>taskIndex</c> follows it, never the other way round.
+    /// </summary>
+    public int FirstUnfinished(string repo, string branch, string baseRef, IReadOnlyList<ParsedTask> tasks)
+    {
+        ArgumentNullException.ThrowIfNull(tasks);
+        var index = 0;
+        while (index < tasks.Count && Has(repo, branch, baseRef, tasks[index].Id, Work))
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    /// <summary>
     /// The test files the implement step may not change, read from git: for the task at <paramref name="index"/> and every earlier plan task that has a
     /// <c>Hoshin-Step: test</c> commit on <c>baseRef..branch</c>, the files changed from the merge base to that commit that are tests by that task's own test rule.
     /// The one owner of the set, used for the implement run's deny list and by the Green judge. A task without a test commit contributes nothing.

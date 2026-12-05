@@ -17,8 +17,10 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
     public const int DefaultMaxAttempts = 3;
 
     /// <summary>
-    /// Raises <c>draft.changedAfterAccept</c> on drift, otherwise <c>task.ready</c> with <c>task</c>, <c>taskCount</c>, <c>attempt = 0</c> and <c>maxAttempts</c>.
-    /// It also writes <c>judgedKey</c> = the <c>run.key</c> found on entry, which retires a run that timed out unanswered, so its late <c>kata.done</c> cannot judge the retried step.
+    /// Raises <c>draft.changedAfterAccept</c> on drift. Otherwise it reads where the change stands from git: the first plan task without a work commit is the
+    /// task to start, and <c>task.ready</c> carries <c>taskIndex</c>, <c>task</c>, <c>taskCount</c>, <c>attempt = 0</c> and <c>maxAttempts</c>. When every task already
+    /// has a work commit it raises <c>tasks.done</c> with the same counters, so a change stopped after the last task goes back to review and not to a task that does not exist.
+    /// Both events write <c>judgedKey</c> = the <c>run.key</c> found on entry, which retires a run that timed out unanswered, so its late <c>kata.done</c> cannot judge the retried step.
     /// Writing <c>attempt = 0</c> every time is right: each way into this state starts a task's attempts afresh. A task whose stubs are already committed
     /// reports no signatures, so a retry never asks for a second stubs commit.
     /// </summary>
@@ -36,23 +38,10 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
         git.EnsureBranch(repo, branch, baseRef);
 
         var tasks = AcceptedPlan.Tasks(git, planReader, ctx);
-        var index = ctx.Int("taskIndex");
-        if (index < 0 || index >= tasks.Count)
-        {
-            throw new InvalidOperationException($"taskIndex {index} is outside the accepted plan's {tasks.Count} tasks.");
-        }
-
-        var task = tasks[index];
-        var stubsCommitted = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Stubs);
-        var testsCommitted = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Test);
+        var index = commits.FirstUnfinished(repo, branch, baseRef, tasks);
         var payload = new JsonObject
         {
-            ["task"] = new JsonObject
-            {
-                ["id"] = task.Id,
-                ["hasSignatures"] = task.Signatures.Count > 0 && !stubsCommitted,
-                ["testsCommitted"] = testsCommitted,
-            },
+            ["taskIndex"] = index,
             ["taskCount"] = tasks.Count,
             ["attempt"] = 0,
             ["maxAttempts"] = ctx.Int("maxAttempts", DefaultMaxAttempts),
@@ -62,7 +51,24 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
             payload["judgedKey"] = priorKey;
         }
 
+        if (index >= tasks.Count)
+        {
+            return ActivityResult.Raise("tasks.done", payload);
+        }
+
+        payload["task"] = TaskState(repo, branch, baseRef, tasks[index]);
         return ActivityResult.Raise("task.ready", payload);
+    }
+
+    private JsonObject TaskState(string repo, string branch, string baseRef, ParsedTask task)
+    {
+        var stubsCommitted = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Stubs);
+        return new JsonObject
+        {
+            ["id"] = task.Id,
+            ["hasSignatures"] = task.Signatures.Count > 0 && !stubsCommitted,
+            ["testsCommitted"] = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Test),
+        };
     }
 }
 
