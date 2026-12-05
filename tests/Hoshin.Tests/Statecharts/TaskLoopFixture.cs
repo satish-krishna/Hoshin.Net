@@ -14,6 +14,19 @@ internal sealed class TaskLoopFixture : IDisposable
 {
     public const string ChangeDir = "intent/demo/greeting";
     public const string Branch = "fix/greeting";
+    public const string ExistingSource = """
+        namespace Demo;
+
+        public class Greeter
+        {
+            public string Existing()
+            {
+                return "hi";
+            }
+        }
+        """;
+
+    /// <summary>The scaffold of T1: a stub inserted above the existing method, which keeps its logic.</summary>
     public const string StubSource = """
         namespace Demo;
 
@@ -22,6 +35,11 @@ internal sealed class TaskLoopFixture : IDisposable
             public string Greet(string name)
             {
                 throw new System.NotImplementedException();
+            }
+
+            public string Existing()
+            {
+                return "hi";
             }
         }
         """;
@@ -87,7 +105,7 @@ internal sealed class TaskLoopFixture : IDisposable
             });
         Product = TestGitFixture.InitRepo(
             Path.Combine(_tmp.Path, "app"),
-            new Dictionary<string, string> { ["src/Greeter.cs"] = "namespace Demo;\n\npublic class Greeter\n{\n}\n" });
+            new Dictionary<string, string> { ["src/Greeter.cs"] = ExistingSource + "\n" });
     }
 
     public ProcessGitClient Client { get; }

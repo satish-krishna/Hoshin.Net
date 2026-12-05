@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
+using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Git;
 using Microsoft.Extensions.Logging;
@@ -15,6 +16,7 @@ namespace Hoshin.Workflows.Steps;
 public sealed class ScaffoldJudge(
     Reconcile reconcile,
     ChangeGit git,
+    IGitDiff diff,
     PlanReader planReader,
     TaskCommits commits,
     IAllowListedCommandRunner runner)
@@ -23,6 +25,7 @@ public sealed class ScaffoldJudge(
     public const string CSharpOnly = "scaffold check supports C# only";
 
     private static readonly TimeSpan CompileTimeout = TimeSpan.FromMinutes(10);
+    private static readonly string[] DataExtensions = [".csproj", ".fsproj", ".vbproj", ".sln", ".slnx", ".props", ".targets", ".json", ".xml", ".config", ".resx", ".yml", ".yaml", ".md", ".txt"];
 
     /// <summary>
     /// <c>scaffold.passed</c> once the stubs are committed (a second run finds the commit and runs nothing), <c>scaffold.failed</c> with every problem found,
@@ -76,7 +79,7 @@ public sealed class ScaffoldJudge(
             return Failed(ctx, judgedKey, problems);
         }
 
-        var commit = git.Commit(repo, branch, changed, TaskCommits.Paragraphs(TaskCommits.StubsSubject(task.Id), task.Id, TaskCommits.Stubs));
+        var commit = git.CommitMarker(repo, branch, changed, TaskCommits.Paragraphs(TaskCommits.StubsSubject(task.Id), task.Id, TaskCommits.Stubs));
         return commit.Ok
             ? Passed(ctx, judgedKey)
             : throw new InvalidOperationException($"could not commit the stubs in {repo}: {commit.Error}");
@@ -96,22 +99,20 @@ public sealed class ScaffoldJudge(
             return [$"the scaffold changed files outside task {task.Id}'s production files: {string.Join(", ", outside)}"];
         }
 
-        return changed.Any(p => !p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) ? [CSharpOnly] : [];
+        // A task is C# when its production changes include a .cs file; other files (a project file, a config) are covered by the compile.
+        return changed.Any(IsCSharp) || changed.All(IsData) ? [] : [CSharpOnly];
     }
+
+    private static bool IsCSharp(string path) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsData(string path) => DataExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
     private List<string> BodyProblems(string repo, string head, IReadOnlyList<string> changed)
     {
         var problems = new List<string>();
-        foreach (var path in changed)
+        foreach (var path in changed.Where(IsCSharp).Where(p => File.Exists(Path.Combine(repo, p))))
         {
-            var full = Path.Combine(repo, path);
-            if (!File.Exists(full))
-            {
-                continue;
-            }
-
-            var before = git.BlobAt(repo, head, path) is null ? null : git.ReadAt(repo, head, path);
-            problems.AddRange(StubBodies.Problems(path, File.ReadAllText(full), before));
+            problems.AddRange(StubBodies.Problems(path, File.ReadAllText(Path.Combine(repo, path)), diff.AddedLines(repo, head, path)));
         }
 
         return problems;

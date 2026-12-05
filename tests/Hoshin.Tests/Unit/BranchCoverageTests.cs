@@ -420,6 +420,7 @@ public sealed class BranchCoverageTests
         public GitCommitOutcome CommitPaths(string dir, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs) => onCommit(paths);
         public GitResult ResetMixed(string dir, string rev) { Resets++; return new GitResult(true, 0, "", ""); }
         public GitResult Push(string dir, string remote, string refSpec) => new(true, 0, "", "");
+        public GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs) => onCommit([]);
         public GitResult CreateBranch(string dir, string branch, string fromRef) => new(true, 0, "", "");
     }
 

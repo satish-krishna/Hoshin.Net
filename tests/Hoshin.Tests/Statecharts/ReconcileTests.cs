@@ -246,6 +246,8 @@ public sealed class ReconcileTests : IDisposable
     {
         public GitCommitOutcome CommitPaths(string dir, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs) => inner.CommitPaths(dir, paths, paragraphs);
 
+        public GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs) => inner.CommitEmpty(dir, paragraphs);
+
         public GitResult ResetMixed(string dir, string rev) => inner.ResetMixed(dir, rev);
 
         public GitResult Push(string dir, string remote, string refSpec) => inner.Push(dir, remote, refSpec);

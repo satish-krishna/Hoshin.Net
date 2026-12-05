@@ -508,6 +508,9 @@ public sealed class PostBuildFixLoopTests
                 : new Hoshin.Workflow.Git.GitCommitOutcome(true, "deadbeef", null, "ok");
         }
 
+        public Hoshin.Workflow.Git.GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs) =>
+            new(true, "deadbeef", null, "ok");
+
         public Hoshin.Workflow.Git.GitResult ResetMixed(string dir, string rev)
         {
             ResetCalls++;

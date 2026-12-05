@@ -246,5 +246,6 @@ public sealed class UnifiedRedRuleTests
 
         public GitResult Push(string dir, string remote, string refSpec) => new(true, 0, "", "");
         public GitResult CreateBranch(string dir, string branch, string fromRef) => new(true, 0, "", "");
+        public GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs) => new(true, "deadbeef", null, "ok");
     }
 }

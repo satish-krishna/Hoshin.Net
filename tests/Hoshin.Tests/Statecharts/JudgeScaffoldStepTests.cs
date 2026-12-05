@@ -17,7 +17,7 @@ public sealed class JudgeScaffoldStepTests : IDisposable
 
     public JudgeScaffoldStepTests()
     {
-        _judge = new ScaffoldJudge(new Reconcile(_fx.Git), _fx.Git, TestServices.PlanReader, new TaskCommits(_fx.Client), _runner);
+        _judge = new ScaffoldJudge(new Reconcile(_fx.Git), _fx.Git, _fx.Client, TestServices.PlanReader, new TaskCommits(_fx.Client), _runner);
         _head = _fx.CheckoutChangeBranch();
     }
 
@@ -117,13 +117,60 @@ public sealed class JudgeScaffoldStepTests : IDisposable
         using var fx = new TaskLoopFixture(plan => plan.Replace("src/Greeter.cs", "src/greeter.py", StringComparison.Ordinal));
         var head = fx.CheckoutChangeBranch();
         TestGitFixture.Write(Path.Combine(fx.Product, "src/greeter.py"), "def greet(name):\n    raise NotImplementedError\n");
-        var judge = new ScaffoldJudge(new Reconcile(fx.Git), fx.Git, TestServices.PlanReader, new TaskCommits(fx.Client), _runner);
+        var judge = new ScaffoldJudge(new Reconcile(fx.Git), fx.Git, fx.Client, TestServices.PlanReader, new TaskCommits(fx.Client), _runner);
 
         var result = judge.Judge(fx.Context("judgeScaffold", runHead: head));
 
         Assert.Equal("scaffold.failed", result.Event);
         Assert.Equal([ScaffoldJudge.CSharpOnly], ProblemsOf(result));
         Assert.Empty(_runner.Calls);
+    }
+
+    [Fact]
+    public void Logic_whose_lines_all_exist_elsewhere_in_the_file_is_still_checked()
+    {
+        const string Another = "    public string Another()\n    {\n        return \"hi\";\n    }\n\n";
+        WriteProduct("src/Greeter.cs", TaskLoopFixture.ExistingSource.Replace("    public string Existing()", Another + "    public string Existing()", StringComparison.Ordinal) + "\n");
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("scaffold.failed", result.Event);
+        var problems = ProblemsOf(result);
+        Assert.Single(problems);
+        Assert.Contains("src/Greeter.cs:6", problems[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_run_that_committed_its_own_stubs_passes_with_one_marker_commit()
+    {
+        WriteProduct("src/Greeter.cs", TaskLoopFixture.StubSource);
+        TestGitFixture.Git(_fx.Product, "add", ".");
+        TestGitFixture.Git(_fx.Product, "commit", "-q", "-m", "the run committed its own work");
+        var before = Commits();
+
+        var first = _judge.Judge(Context());
+        var second = _judge.Judge(Context());
+
+        Assert.Equal("scaffold.passed", first.Event);
+        Assert.Equal("scaffold.passed", second.Event);
+        Assert.Equal(before + 1, Commits());
+        Assert.Equal("1", TestGitFixture.Git(_fx.Product, "rev-list", "--count", "--grep=Hoshin-Step: stubs", "HEAD"));
+        Assert.Equal("chore(T1): add stubs", TestGitFixture.Git(_fx.Product, "log", "-1", "--format=%s"));
+    }
+
+    [Fact]
+    public void A_csharp_task_whose_production_files_include_a_project_file_passes()
+    {
+        using var fx = new TaskLoopFixture(plan => plan.Replace("\"updates\": [\"src/Greeter.cs\"]", "\"updates\": [\"src/Greeter.cs\", \"src/Greeter.csproj\"]", StringComparison.Ordinal));
+        var head = fx.CheckoutChangeBranch();
+        TestGitFixture.Write(Path.Combine(fx.Product, "src/Greeter.cs"), TaskLoopFixture.StubSource);
+        TestGitFixture.Write(Path.Combine(fx.Product, "src/Greeter.csproj"), "<Project />\n");
+        var judge = new ScaffoldJudge(new Reconcile(fx.Git), fx.Git, fx.Client, TestServices.PlanReader, new TaskCommits(fx.Client), _runner);
+
+        var result = judge.Judge(fx.Context("judgeScaffold", runHead: head));
+
+        Assert.Equal("scaffold.passed", result.Event);
+        Assert.Equal(2, TestGitFixture.Git(fx.Product, "show", "--name-only", "--format=", "HEAD").Split('\n').Length);
     }
 
     [Fact]

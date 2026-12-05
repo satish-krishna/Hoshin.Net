@@ -10,13 +10,14 @@ namespace Hoshin.Workflows.Steps;
 public static partial class StubBodies
 {
     /// <summary>
-    /// The problems with the member bodies of <paramref name="path"/> that contain a line <paramref name="newText"/> adds to <paramref name="oldText"/>
-    /// (null for a new file). A body that was already there and is untouched is not checked.
+    /// The problems with the member bodies of <paramref name="path"/> that contain one of <paramref name="addedLines"/>, the 1-based line numbers of
+    /// <paramref name="newText"/> a real diff reports as added. A body that was already there and is untouched is not checked.
     /// </summary>
-    public static List<string> Problems(string path, string newText, string? oldText)
+    public static List<string> Problems(string path, string newText, IReadOnlyCollection<int> addedLines)
     {
         ArgumentNullException.ThrowIfNull(newText);
-        var added = AddedLines(newText, oldText);
+        ArgumentNullException.ThrowIfNull(addedLines);
+        var added = addedLines.Select(l => l - 1).ToHashSet();
         if (added.Count == 0)
         {
             return [];
@@ -73,32 +74,6 @@ public static partial class StubBodies
 
     [GeneratedRegex(@"(?<![=!<>])=(?![=>])")]
     private static partial Regex Assignment();
-
-    private static HashSet<int> AddedLines(string newText, string? oldText)
-    {
-        var remaining = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var line in (oldText ?? string.Empty).Split('\n').Select(l => l.Trim()))
-        {
-            remaining[line] = remaining.GetValueOrDefault(line) + 1;
-        }
-
-        var added = new HashSet<int>();
-        var lines = newText.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var key = lines[i].Trim();
-            if (key.Length > 0 && remaining.GetValueOrDefault(key) > 0)
-            {
-                remaining[key]--;
-            }
-            else if (key.Length > 0)
-            {
-                added.Add(i);
-            }
-        }
-
-        return added;
-    }
 
     private static int LineOf(string text, int offset) => text.AsSpan(0, Math.Clamp(offset, 0, text.Length)).Count('\n');
 

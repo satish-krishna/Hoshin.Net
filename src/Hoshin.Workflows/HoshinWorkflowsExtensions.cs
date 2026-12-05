@@ -46,6 +46,7 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<IGitStatus>(p => p.GetRequiredService<ProcessGitClient>());
         services.TryAddSingleton<IGitBranches>(p => p.GetRequiredService<ProcessGitClient>());
         services.TryAddSingleton<IGitCommitter>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<IGitDiff>(p => p.GetRequiredService<ProcessGitClient>());
         services.TryAddSingleton<ChangeGit>();
         services.TryAddSingleton<Reconcile>();
         services.TryAddSingleton<IJsonSchemaValidator, EmbeddedSchemaValidator>();

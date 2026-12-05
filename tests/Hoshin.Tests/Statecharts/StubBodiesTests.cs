@@ -6,7 +6,8 @@ namespace Hoshin.Tests.Statecharts;
 /// <summary>The text check behind the scaffold judge: every added member body only throws.</summary>
 public sealed class StubBodiesTests
 {
-    private static List<string> Check(string text, string? old = null) => StubBodies.Problems("src/A.cs", text, old);
+    private static List<string> Check(string text, params int[] added) =>
+        StubBodies.Problems("src/A.cs", text, added.Length > 0 ? added : [.. Enumerable.Range(1, text.Split((char)10).Length)]);
 
     [Theory]
     [InlineData("public class A { public int M() { throw new System.NotImplementedException(); } }")]
@@ -40,19 +41,17 @@ public sealed class StubBodiesTests
     [Fact]
     public void An_untouched_body_is_not_checked()
     {
-        const string Old = "public class A\n{\n    public int Old()\n    {\n        return 1;\n    }\n}\n";
         const string New = "public class A\n{\n    public int Old()\n    {\n        return 1;\n    }\n\n    public int Added()\n    {\n        throw new System.NotImplementedException();\n    }\n}\n";
 
-        Assert.Empty(Check(New, Old));
+        Assert.Empty(Check(New, 7, 8, 9, 10, 11));
     }
 
     [Fact]
     public void A_body_that_gained_a_line_is_checked()
     {
-        const string Old = "public class A\n{\n    public int M()\n    {\n        throw new System.NotImplementedException();\n    }\n}\n";
         const string New = "public class A\n{\n    public int M()\n    {\n        var x = 1;\n        throw new System.NotImplementedException();\n    }\n}\n";
 
-        var problems = Check(New, Old);
+        var problems = Check(New, 5);
 
         Assert.Single(problems);
         Assert.Contains("src/A.cs:4", problems[0], StringComparison.Ordinal);

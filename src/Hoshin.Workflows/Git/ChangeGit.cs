@@ -63,6 +63,18 @@ public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches b
         return committer.CommitPaths(repo, paths, paragraphs);
     }
 
+    /// <summary>
+    /// Like <see cref="Commit"/>, but a marker commit: when none of <paramref name="paths"/> has anything left to stage (the run already committed them),
+    /// it makes an empty commit with the same message, so the trailers still mark the step.
+    /// </summary>
+    public GitCommitOutcome CommitMarker(string repo, string expectedBranch, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs)
+    {
+        var current = CurrentBranch(repo);
+        return string.Equals(current, expectedBranch, StringComparison.Ordinal) && status.ReportedPaths(repo, paths).Count == 0
+            ? committer.CommitEmpty(repo, paragraphs)
+            : Commit(repo, expectedBranch, paths, paragraphs);
+    }
+
     /// <summary>Creates <paramref name="branch"/> at <paramref name="fromRef"/> when it is missing. Never checks it out; an existing branch is left as it is.</summary>
     public void EnsureBranch(string repo, string branch, string fromRef)
     {

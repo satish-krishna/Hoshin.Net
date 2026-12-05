@@ -80,4 +80,17 @@ public interface IGitCommitter
 
     /// <summary>Creates <paramref name="branch"/> at <paramref name="fromRef"/> (<c>git branch</c>) without switching the checkout.</summary>
     GitResult CreateBranch(string dir, string branch, string fromRef);
+
+    /// <summary>Commits nothing but <paramref name="paragraphs"/> (<c>git commit --allow-empty</c>), for a marker whose changes are already committed.</summary>
+    GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs);
+}
+
+/// <summary>Line-level diff queries against a revision.</summary>
+public interface IGitDiff
+{
+    /// <summary>
+    /// The 1-based line numbers of the working-tree file <paramref name="path"/> that are not in the same file at <paramref name="rev"/>, from a real diff
+    /// (<c>git diff -U0</c> hunks). A path absent at <paramref name="rev"/> adds every line.
+    /// </summary>
+    IReadOnlyList<int> AddedLines(string dir, string rev, string path);
 }
