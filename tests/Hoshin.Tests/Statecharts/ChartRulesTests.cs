@@ -341,6 +341,16 @@ public sealed class ChartRulesTests : IAsyncLifetime
     }
 
     [Fact]
+    public void The_master_pull_request_url_is_declared_like_the_product_one()
+    {
+        // Publish writes both urls; every key an activity writes is declared, so the Workbench can read them from the schema.
+        var properties = Chart(Light)["dataSchema"]!["properties"]!.AsObject();
+
+        Assert.NotNull(properties["masterPrUrl"]);
+        Assert.Equal(properties["prUrl"]!.ToJsonString(), properties["masterPrUrl"]!.ToJsonString());
+    }
+
+    [Fact]
     public async Task Task_ready_routes_tests_first_then_signatures_then_write_tests()
     {
         static JsonObject Task(bool? signatures, bool? committed) => new()
