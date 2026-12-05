@@ -18,6 +18,7 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
 
     /// <summary>
     /// Raises <c>draft.changedAfterAccept</c> on drift, otherwise <c>task.ready</c> with <c>task</c>, <c>taskCount</c>, <c>attempt = 0</c> and <c>maxAttempts</c>.
+    /// It also writes <c>judgedKey</c> = the <c>run.key</c> found on entry, which retires a run that timed out unanswered, so its late <c>kata.done</c> cannot judge the retried step.
     /// Writing <c>attempt = 0</c> every time is right: each way into this state starts a task's attempts afresh. A task whose stubs are already committed
     /// reports no signatures, so a retry never asks for a second stubs commit.
     /// </summary>
@@ -44,7 +45,7 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
         var task = tasks[index];
         var stubsCommitted = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Stubs);
         var testsCommitted = commits.Has(repo, branch, baseRef, task.Id, TaskCommits.Test);
-        return ActivityResult.Raise("task.ready", new JsonObject
+        var payload = new JsonObject
         {
             ["task"] = new JsonObject
             {
@@ -55,7 +56,13 @@ public sealed class TaskStarter(Reconcile reconcile, ChangeGit git, PlanReader p
             ["taskCount"] = tasks.Count,
             ["attempt"] = 0,
             ["maxAttempts"] = ctx.Int("maxAttempts", DefaultMaxAttempts),
-        });
+        };
+        if (ctx.RunKey is { Length: > 0 } priorKey)
+        {
+            payload["judgedKey"] = priorKey;
+        }
+
+        return ActivityResult.Raise("task.ready", payload);
     }
 }
 

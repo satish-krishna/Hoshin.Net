@@ -63,11 +63,11 @@ public sealed class LightTrackWalkTests
         return JsonNode.Parse(text)!.AsArray().Count(t => t!["to"]!.GetValue<string>() == state);
     }
 
-    /// <summary>The chart with the write-tests deadline cut to a few seconds, published as a newer version of hoshin-light before any entity is created.</summary>
+    /// <summary>The chart with the write-tests deadline cut to 12 seconds, published as a newer version of hoshin-light before any entity is created.</summary>
     private static async Task PublishShortDeadline(HostFixture host)
     {
         var chart = JsonNode.Parse(TrackDefinitions.All.Single(d => d.EntityType == "hoshin-light").Json)!;
-        chart["states"]!["writeTests"]!["deadline"]!["after"] = "00:00:06";
+        chart["states"]!["writeTests"]!["deadline"]!["after"] = "00:00:12";
         await host.PublishDefinition(chart.ToJsonString());
     }
 
@@ -205,10 +205,10 @@ public sealed class LightTrackWalkTests
     }
 
     [Fact]
-    public async Task A_kept_outcome_posted_into_the_re_entered_step_applies_to_the_old_key()
+    public async Task A_timed_out_runs_kata_done_posted_into_the_retry_is_dropped_and_the_retrys_run_is_judged()
     {
-        // The window the replay rule closes: the retry is re-entering writeTests and its request is not written yet, so run.key is still k1.
-        // A blind re-post of k1 is held while task-start runs, replays into writeTests, and passes the guard (k1 was never judged).
+        // The window: the retry is re-entering writeTests and its request is not written yet, so run.key is still k1.
+        // k1's kata.done is held while task-start runs. Task-start retires k1 as judged, so the guard refuses it when it replays (ruling 33a).
         using var world = new WalkWorld();
         var change = world.Change("race", tasks: 1);
         await using var env = await WalkEnvironment.Start();
@@ -233,8 +233,18 @@ public sealed class LightTrackWalkTests
         Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
         env.Gate.Release();
 
-        var landed = await host.WaitFor("race", e => e["data"]?["judgedKey"]?.GetValue<string>() == k1 || State(e) == "implement", Wait);
-        Assert.Equal(k1, landed["data"]!["judgedKey"]!.GetValue<string>());
+        var k1Status = "pending";
+        for (var until = DateTime.UtcNow + Wait; DateTime.UtcNow < until && k1Status == "pending"; await Task.Delay(50))
+        {
+            using var receipt = await host.Client.GetAsync($"/v1/commands/{k1}");
+            k1Status = JsonNode.Parse(await receipt.Content.ReadAsStringAsync())?["status"]?.GetValue<string>() ?? k1Status;
+        }
+
+        Assert.StartsWith("dropped", k1Status, StringComparison.Ordinal);
+        var retry = await WaitPending(bench, "race", "writeTests");
+        Assert.NotEqual(k1, retry.Run.Key);
+        var judged = await bench.Serve("race", e => State(e) == "implement");
+        Assert.Equal(retry.Run.Key, judged["data"]!["judgedKey"]!.GetValue<string>());
     }
 
     [Fact]

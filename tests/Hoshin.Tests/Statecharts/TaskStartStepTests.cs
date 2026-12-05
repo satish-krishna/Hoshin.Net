@@ -83,6 +83,17 @@ public sealed class TaskStartStepTests : IDisposable
     }
 
     [Fact]
+    public void Task_start_retires_the_run_key_it_found()
+    {
+        // A run that timed out still holds run.key; retiring it as judged keeps a late kata.done for it out of the retried step (ruling 33a).
+        var retried = _starter.Start(_fx.Context("taskStart", runHead: "0123456789abcdef0123456789abcdef01234567"));
+        var first = _starter.Start(_fx.Context("taskStart"));
+
+        Assert.Equal("greeting-scaffold-0-0-5", retried.Payload!["judgedKey"]!.GetValue<string>());
+        Assert.False(first.Payload!.ContainsKey("judgedKey"));
+    }
+
+    [Fact]
     public void Task_start_always_resets_attempt()
     {
         var result = _starter.Start(_fx.Context("taskStart", attempt: 2));
