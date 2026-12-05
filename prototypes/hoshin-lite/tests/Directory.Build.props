@@ -1,0 +1,4 @@
+<!-- Stops MSBuild from picking up the Directory.Build.props of whatever repository the plugin sits in,
+     so `dotnet check.cs` builds the same way everywhere. -->
+<Project>
+</Project>
