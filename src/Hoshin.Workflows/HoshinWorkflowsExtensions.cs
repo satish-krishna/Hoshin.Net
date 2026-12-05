@@ -31,6 +31,11 @@ public static class HoshinWorkflowsExtensions
 
         ActivityCatalog.Register(builder, RequestRunStep.Id, typeof(RequestRunStep));
         ActivityCatalog.Register(builder, JudgeDraftStep.Id, typeof(JudgeDraftStep));
+        ActivityCatalog.Register(builder, ClaimReposStep.Id, typeof(ClaimReposStep));
+        ActivityCatalog.Register(builder, ReleaseReposStep.Id, typeof(ReleaseReposStep));
+        ActivityCatalog.Register(builder, RepoGrantStep.Id, typeof(RepoGrantStep));
+        ActivityCatalog.Register(builder, RepoQueueStep.Id, typeof(RepoQueueStep));
+        ActivityCatalog.Register(builder, RepoReleaseStep.Id, typeof(RepoReleaseStep));
 
         var services = builder.Services;
         services.TryAddSingleton<ICommandRunner, ProcessCommandRunner>();
@@ -49,6 +54,8 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<SpecReader>();
         services.TryAddSingleton<CrossChecker>();
         services.TryAddSingleton<RunRequester>();
+        services.TryAddSingleton<EntityCommands>();
+        services.TryAddSingleton<RepoLock>();
         services.TryAddSingleton<DraftJudge>();
         return builder;
     }
