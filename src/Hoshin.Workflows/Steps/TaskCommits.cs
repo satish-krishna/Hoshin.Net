@@ -26,6 +26,9 @@ public sealed class TaskCommits(IGitQuery query)
     /// <summary>The subject of a task's stubs commit.</summary>
     public static string StubsSubject(string taskId) => $"chore({taskId}): add stubs";
 
+    /// <summary>The subject of a task's failing-tests commit.</summary>
+    public static string TestSubject(string taskId) => $"test({taskId}): add failing tests";
+
     /// <summary>The commit message paragraphs for <paramref name="subject"/>: the subject, then the trailer block for the task and step.</summary>
     public static IReadOnlyList<string> Paragraphs(string subject, string taskId, string step) =>
         [subject, $"{TaskTrailer}: {taskId}\n{StepTrailer}: {step}\nGenerated-By: hoshin"];
