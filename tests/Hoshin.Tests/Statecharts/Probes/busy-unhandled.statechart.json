@@ -1,0 +1,12 @@
+{
+  "entityType": "probe-busy-unhandled",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "busy" } ] } },
+    "busy": { "activity": "probe-sleep-raise-ok", "on": { "ok": [ { "to": "idle" } ] } },
+    "idle": { "on": { "poke": [ { "to": "poked" } ] } },
+    "poked": { }
+  }
+}

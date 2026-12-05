@@ -1,0 +1,10 @@
+{
+  "entityType": "probe-terminal-activity",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "end" } ] } },
+    "end": { "terminal": true, "activity": "probe-settle" }
+  }
+}

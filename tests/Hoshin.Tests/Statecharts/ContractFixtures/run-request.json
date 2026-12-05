@@ -1,0 +1,14 @@
+{
+  "key": "greeting-implement-1-0-7",
+  "step": "implement",
+  "repo": "D:/work/app",
+  "branch": "fix/greeting",
+  "head": "0123456789abcdef0123456789abcdef01234567",
+  "skill": "implement",
+  "brief": "Task T2: make the greeter say goodbye. Run the task's test command and confirm it passes.",
+  "denyPaths": [
+    "tests/FarewellTests.cs",
+    "tests/GreeterTests.cs"
+  ],
+  "interactive": false
+}

@@ -38,6 +38,9 @@ public interface IGitStatus
 
     /// <summary>Whether git in <paramref name="dir"/> ignores <paramref name="path"/> (an installed tool or build output).</summary>
     bool IsIgnored(string dir, string path);
+
+    /// <summary>The blob id of <paramref name="path"/> at <paramref name="rev"/> (<c>rev:path</c>), or null when the path is absent there.</summary>
+    string? BlobId(string dir, string rev, string path);
 }
 
 /// <summary>Branch, base-ref, ancestry, and commit-range queries.</summary>
@@ -74,4 +77,20 @@ public interface IGitCommitter
     GitCommitOutcome CommitPaths(string dir, IReadOnlyList<string> paths, IReadOnlyList<string> paragraphs);
     GitResult ResetMixed(string dir, string rev);
     GitResult Push(string dir, string remote, string refSpec);
+
+    /// <summary>Creates <paramref name="branch"/> at <paramref name="fromRef"/> (<c>git branch</c>) without switching the checkout.</summary>
+    GitResult CreateBranch(string dir, string branch, string fromRef);
+
+    /// <summary>Commits nothing but <paramref name="paragraphs"/> (<c>git commit --allow-empty</c>), for a marker whose changes are already committed.</summary>
+    GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs);
+}
+
+/// <summary>Line-level diff queries against a revision.</summary>
+public interface IGitDiff
+{
+    /// <summary>
+    /// The 1-based line numbers of the working-tree file <paramref name="path"/> that are not in the same file at <paramref name="rev"/>, from a real diff
+    /// (<c>git diff -U0</c> hunks). A path absent at <paramref name="rev"/> adds every line.
+    /// </summary>
+    IReadOnlyList<int> AddedLines(string dir, string rev, string path);
 }

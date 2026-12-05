@@ -1,0 +1,14 @@
+{
+  "entityType": "probe-busy-guard",
+  "version": 1,
+  "dataSchema": { "type": "object", "properties": { "key": { "type": "string" } } },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "busy" } ] } },
+    "busy": {
+      "activity": "probe-sleep-settle-y",
+      "on": { "poke": [ { "when": "data.key == 'x'", "to": "poked" } ] }
+    },
+    "poked": { }
+  }
+}

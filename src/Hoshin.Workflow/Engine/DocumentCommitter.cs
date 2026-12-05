@@ -291,21 +291,7 @@ public sealed class DocumentCommitter(
         var problems = new List<Problem>();
         try
         {
-            var planRead = _planReader.Read(planText, planRel);
-            if (planRead.Document.Tasks.Count > 3)
-            {
-                problems.Add(new Problem(planRel, planRead.Document.Tasks[3].Line, "light-track fix allows at most 3 tasks; use the full intent pipeline for larger changes"));
-            }
-
-            var distinctRepos = planRead.Document.Tasks
-                .Select(t => t.Repo)
-                .Where(r => !string.IsNullOrWhiteSpace(r))
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (distinctRepos.Count > 1)
-            {
-                problems.Add(new Problem(planRel, 1, $"light-track fix must touch a single repository, found: {string.Join(", ", distinctRepos)}"));
-            }
+            problems.AddRange(LightTrackBounds.Check(_planReader.Read(planText, planRel), planRel));
         }
         catch (CouldNotRunException e)
         {

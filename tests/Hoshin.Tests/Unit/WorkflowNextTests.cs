@@ -5,6 +5,7 @@ using Xunit;
 
 namespace Hoshin.Tests.Unit;
 
+[Collection("process-environment")]
 public sealed class WorkflowNextTests
 {
     private static WorkflowDocState MissingDoc(string name) =>

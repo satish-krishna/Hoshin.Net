@@ -198,6 +198,7 @@ public sealed class PlanReader(IJsonSchemaValidator schemaValidator)
             Test = Jsonc.Argv(f, "test"),
             Compile = Jsonc.Argv(f, "compile"),
             Timeout = ReadOptionalPositiveInt(f, "timeout"),
+            Signatures = Jsonc.Strings(f, "signatures"),
         };
 
         foreach (var m in PlanTaskRules.Problems(read))

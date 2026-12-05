@@ -29,7 +29,7 @@ public interface IGitClient : IGitRunner, IGitQuery, IGitStatus, IGitBranches, I
 }
 
 /// <summary>Default <see cref="IGitClient"/> shelling out to the <c>git</c> CLI via <see cref="ICommandRunner"/>.</summary>
-public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
+public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient, IGitDiff
 {
     public static readonly string[] BaseOptions = ["-c", "core.quotepath=off", "--no-optional-locks"];
     public static readonly string[] DiffOptions = ["--no-ext-diff", "--no-textconv"];
@@ -37,6 +37,7 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     private static readonly Regex LsTreeLine = new(@"^(\d+) blob [0-9a-f]+\t(.+)$", RegexOptions.Compiled);
     private static readonly Regex IndexLockRegex = new(@"index\.lock'?:? File exists|Unable to create '[^']*index\.lock'", RegexOptions.Compiled);
     private static readonly Regex DigitsRegex = new(@"^\d+$", RegexOptions.Compiled);
+    private static readonly Regex HunkHeader = new(@"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", RegexOptions.Compiled);
 
     private const int LockWaitMs = 2000;
     private const int LockRetries = 5;
@@ -452,6 +453,48 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
         return new GitCommitOutcome(true, Must(dir, ["rev-parse", "HEAD"], "git rev-parse"), null, committed.Stdout + committed.Stderr);
     }
 
+    public GitCommitOutcome CommitEmpty(string dir, IReadOnlyList<string> paragraphs)
+    {
+        var args = new List<string> { "commit", "--quiet", "--allow-empty" };
+        foreach (var p in paragraphs)
+        {
+            args.Add("-m");
+            args.Add(p);
+        }
+
+        var committed = RunWaitingForLock(dir, args);
+        return committed.Ok
+            ? new GitCommitOutcome(true, Must(dir, ["rev-parse", "HEAD"], "git rev-parse"), null, committed.Stdout + committed.Stderr)
+            : new GitCommitOutcome(false, null, (string.IsNullOrEmpty(committed.Stderr) ? committed.Stdout : committed.Stderr).Trim(), committed.Stdout + committed.Stderr);
+    }
+
+    public IReadOnlyList<int> AddedLines(string dir, string rev, string path)
+    {
+        if (BlobId(dir, rev, path) is null)
+        {
+            return [.. Enumerable.Range(1, File.ReadAllText(Path.Combine(dir, path)).Split('\n').Length)];
+        }
+
+        var r = Run(dir, ["--literal-pathspecs", "diff", "-U0", "--no-color", "--ignore-cr-at-eol", .. DiffOptions, rev, "--", path]);
+        if (!r.Ok)
+        {
+            throw new CouldNotRunException($"git diff failed in {dir}: {(string.IsNullOrEmpty(r.Stderr) ? r.Stdout : r.Stderr).Trim()}");
+        }
+
+        var added = new List<int>();
+        foreach (var line in r.Stdout.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (HunkHeader.Match(line) is { Success: true } hunk)
+            {
+                var start = int.Parse(hunk.Groups[1].Value, CultureInfo.InvariantCulture);
+                var count = hunk.Groups[2].Success ? int.Parse(hunk.Groups[2].Value, CultureInfo.InvariantCulture) : 1;
+                added.AddRange(Enumerable.Range(start, count));
+            }
+        }
+
+        return added;
+    }
+
     private GitResult RunWaitingForLock(string dir, IReadOnlyList<string> args)
     {
         var r = Run(dir, args);
@@ -618,6 +661,30 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
     public string? RemoteUrl(string dir, string remote) =>
         Out(dir, ["remote", "get-url", remote]);
 
+    public string? BlobId(string dir, string rev, string path)
+    {
+        string Detail(GitResult r) => (string.IsNullOrEmpty(r.Stderr) ? r.Stdout : r.Stderr).Trim();
+
+        var tree = Run(dir, ["rev-parse", "--verify", "--quiet", $"{rev}^{{tree}}"]);
+        if (!tree.Ok)
+        {
+            throw new CouldNotRunException($"cannot resolve '{rev}' in {dir}: {Detail(tree)}");
+        }
+
+        var blob = Run(dir, ["--literal-pathspecs", "rev-parse", "--verify", "--quiet", $"{rev}:{path}"]);
+        if (blob.Ok)
+        {
+            return blob.Stdout.Trim();
+        }
+
+        if (blob.Status == 1 && string.IsNullOrWhiteSpace(blob.Stderr))
+        {
+            return null;
+        }
+
+        throw new CouldNotRunException($"git rev-parse {rev}:{path} failed in {dir}: {Detail(blob)}");
+    }
+
     public string PorcelainStatusZ(string dir)
     {
         var r = Run(dir, ["status", "--porcelain=v1", "-z", "-uall"]);
@@ -673,4 +740,15 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient
 
     public GitResult Push(string dir, string remote, string refSpec) =>
         Run(dir, ["push", remote, refSpec]);
+
+    public GitResult CreateBranch(string dir, string branch, string fromRef)
+    {
+        var name = Run(dir, ["check-ref-format", "--branch", branch]);
+        if (!name.Ok)
+        {
+            throw new CouldNotRunException($"'{branch}' is not a valid branch name in {dir}: {(string.IsNullOrEmpty(name.Stderr) ? name.Stdout : name.Stderr).Trim()}");
+        }
+
+        return Run(dir, ["branch", "--no-track", "--", branch, fromRef]);
+    }
 }

@@ -1,0 +1,10 @@
+{
+  "entityType": "probe-self-loop",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "loop" } ] } },
+    "loop": { "activity": "probe-count", "on": { "again": [ { "to": "loop" } ] } }
+  }
+}

@@ -49,7 +49,11 @@ public sealed record ParsedTask(
     List<TaskSection> Sections,
     string Text,
     int Line,
-    int? Timeout = null);
+    int? Timeout = null)
+{
+    /// <summary>The public types and members the task adds or changes, as they will be declared; empty when the task lists none.</summary>
+    public List<string> Signatures { get; init; } = [];
+}
 
 public sealed record ParsedSharedDecision(string Question, string Owner, string Function);
 
@@ -219,6 +223,11 @@ public sealed record PlanReadResult(int Layout, JsonElement FrontMatter, ParsedP
             WriteStringArray(w, "supports", t.Supports);
             WriteNullableStringArray(w, "test", t.Test);
             WriteNullableStringArray(w, "compile", t.Compile);
+            if (t.Signatures.Count > 0)
+            {
+                WriteStringArray(w, "signatures", t.Signatures);
+            }
+
             if (t.Timeout is int timeoutSeconds)
             {
                 w.WriteNumber("timeout", timeoutSeconds);

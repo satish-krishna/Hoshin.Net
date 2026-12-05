@@ -106,7 +106,7 @@ Adding is not breaking. A client ignores a field, a value of `type` in a stream,
 ## `read`
 
 - Options: `--json`
-- Fields: `kind`, `layout`, `document`, `problems`, `file`, `line`, `message`, `requirements`, `id`, `title`, `from`, `scenarios`, `outline`, `steps`, `examples`, `tasks`, `shared_decisions`, `name`, `repo`, `depends_on`, `uses`, `creates`, `updates`, `deletes`, `covers`, `supports`, `sections`, `body`, `text`, `question`, `owner`, `function`, `entries`, `task`, `commits`, `departure`, `reviews`, `reviewed_at`, `findings`, `severity`, `concern`, `rule`, `test`, `compile`, `timeout`, `red`
+- Fields: `kind`, `layout`, `document`, `problems`, `file`, `line`, `message`, `requirements`, `id`, `title`, `from`, `scenarios`, `outline`, `steps`, `examples`, `tasks`, `shared_decisions`, `name`, `repo`, `depends_on`, `uses`, `creates`, `updates`, `deletes`, `covers`, `supports`, `sections`, `body`, `text`, `question`, `owner`, `function`, `entries`, `task`, `commits`, `departure`, `reviews`, `reviewed_at`, `findings`, `severity`, `concern`, `rule`, `test`, `compile`, `timeout`, `signatures`, `red`
 - Values: `spec`, `plan`, `build-log`, `review`, `red-green`, `test-only`, `no-test`, `docs`, `high`, `medium`, `low`, `bug`, `convention`
 - Hoshin.Net v2.0.0 reads **layout 2 JSONC** only. YAML and layout 1 documents exit `2`; there is no upgrade command. A plan task's `kind` (`red-green`, `test-only`, `no-test` or `docs`) is required and alone decides how the task is verified; its paths are in `creates`, `updates` and `deletes` (the old `files` is refused). A `no-test` or `docs` task has no `test`.
 

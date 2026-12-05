@@ -48,4 +48,17 @@ public sealed class RedClassifierTests
         Assert.Equal(RedKind.CouldNotRun, withoutProd.Kind);
         Assert.False(withoutProd.IsValidRed);
     }
+
+    [Theory]
+    [InlineData(1, "error CS1061: 'Greeter' does not contain a definition for 'Shout'", RedKind.MissingSymbol, false)]
+    [InlineData(1, "Cannot find module '../src/a.mjs'", RedKind.MissingSymbol, false)]
+    [InlineData(1, "Assert.Equal() Failure", RedKind.AssertionFailure, true)]
+    [InlineData(1, "error CS1513: } expected", RedKind.SyntaxError, false)]
+    public void ClassifyAgainstStubs_RefusesMissingSymbolsAndKeepsEverythingElse(int exitCode, string output, RedKind expectedKind, bool expectedValid)
+    {
+        var classification = RedClassifier.ClassifyAgainstStubs(new AllowListedCommandResult(exitCode, output, TimedOut: false, TimeSpan.Zero));
+
+        Assert.Equal(expectedKind, classification.Kind);
+        Assert.Equal(expectedValid, classification.IsValidRed);
+    }
 }

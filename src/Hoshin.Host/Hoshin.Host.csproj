@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>Hoshin.Host</RootNamespace>
+    <AssemblyName>Hoshin.Host</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hoshin.Workflows\Hoshin.Workflows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Shokunin.Hosting.AspNetCore" Version="$(ShokuninVersion)" />
+    <PackageReference Include="Shokunin.Hosting.Persistence.FileSystem" Version="$(ShokuninVersion)" />
+    <PackageReference Include="Shokunin.Auth.LocalToken" Version="$(ShokuninVersion)" />
+  </ItemGroup>
+
+</Project>

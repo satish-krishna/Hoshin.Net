@@ -97,6 +97,8 @@ jobs:
           node-version: "22"
 
       - name: Build solution (warnings as errors)
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet build Hoshin.sln --configuration Release -p:TreatWarningsAsErrors=true
 
       - name: Run unit, state-machine, and dual-harness hook tests
@@ -132,6 +134,8 @@ jobs:
           node-version: "22"
 
       - name: Build solution
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet build Hoshin.sln --configuration Release
 
       - name: Run all 44 black-box CLI conformance suites
@@ -175,6 +179,8 @@ jobs:
           python -m pip install --upgrade pip diff-cover
 
       - name: Build solution (Debug for accurate PDB sequence points)
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: dotnet build Hoshin.sln --configuration Debug
 
       - name: Collect full suite coverage (unit + black-box child processes)
@@ -210,6 +216,8 @@ jobs:
 
       - name: Build portable CLI, NuGet package, Claude Code plugin, and Antigravity bundle
         shell: pwsh
+        env:
+          SHOKUNIN_NUGET_TOKEN: ${{ secrets.SHOKUNIN_NUGET_TOKEN }}
         run: ./packaging/package.ps1 -Configuration Release
 
       - name: Upload release artifacts

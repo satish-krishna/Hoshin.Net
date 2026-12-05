@@ -4,6 +4,8 @@
     <RootNamespace>Hoshin.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- The Corvus.Text.Json analyzer reaches this project through the Hoshin.Workflows and Hoshin.Host references and cannot be stopped there: PrivateAssets on the Shokunin package references and on a direct Corvus.Text.Json reference (analyzers, build, buildtransitive) all left 370 CTJ001 errors in existing tests. Only this one rule is off, only here; src/ keeps it on. -->
+    <NoWarn>$(NoWarn);CTJ001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,11 +19,15 @@
     <ProjectReference Include="..\..\src\Hoshin.Workflow\Hoshin.Workflow.csproj" />
     <ProjectReference Include="..\..\src\Hoshin.Cli\Hoshin.Cli.csproj" />
     <ProjectReference Include="..\..\src\Hoshin.Agents\Hoshin.Agents.csproj" />
+    <ProjectReference Include="..\..\src\Hoshin.Workflows\Hoshin.Workflows.csproj" />
+    <ProjectReference Include="..\..\src\Hoshin.Host\Hoshin.Host.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="Examples\**\*.*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fixtures\**\*.*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Statecharts\Probes\*.statechart.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Statecharts/ContractFixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,14 @@
+{
+  "entityType": "probe-deadline-overdue",
+  "version": 1,
+  "dataSchema": { "type": "object" },
+  "initial": "start",
+  "states": {
+    "start": { "on": { "begin": [ { "to": "wait" } ] } },
+    "wait": {
+      "deadline": { "after": "00:00:03", "emit": "wait.timedOut" },
+      "on": { "wait.timedOut": [ { "to": "late" } ] }
+    },
+    "late": { }
+  }
+}
