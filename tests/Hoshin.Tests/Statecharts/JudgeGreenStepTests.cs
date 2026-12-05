@@ -45,10 +45,12 @@ public sealed class JudgeGreenStepTests : IDisposable
 
         public string Output { get; set; } = "Passed!";
 
+        public bool TimedOut { get; set; }
+
         public AllowListedCommandResult Run(string workingDirectory, IReadOnlyList<string> argv, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? extraEnv = null)
         {
             Calls.Add($"{workingDirectory}|{string.Join(' ', argv)}");
-            return new AllowListedCommandResult(ExitCode, Output, false, TimeSpan.Zero);
+            return new AllowListedCommandResult(ExitCode, Output, TimedOut, TimeSpan.Zero);
         }
     }
 
@@ -179,6 +181,51 @@ public sealed class JudgeGreenStepTests : IDisposable
         Assert.Contains("Assert.Equal() Failure", result.Payload["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(Key, result.Payload["judgedKey"]!.GetValue<string>());
         Assert.Equal(before, Commits());
+    }
+
+    [Fact]
+    public void Failing_output_is_bounded_and_a_timeout_is_named()
+    {
+        Write("src/Greeter.cs", Impl);
+        _runner.ExitCode = 1;
+        _runner.Output = new string('x', 3000);
+
+        var failed = _judge.Judge(Context());
+
+        Assert.True(failed.Payload!["lastError"]!.GetValue<string>().Length < 460, failed.Payload["lastError"]!.GetValue<string>());
+
+        _runner.TimedOut = true;
+        var timedOut = _judge.Judge(Context());
+
+        Assert.Contains("timed out after 600s", timedOut.Payload!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_test_file_only_an_earlier_tasks_command_names_is_locked()
+    {
+        using var fx = new TaskLoopFixture(plan => plan.Replace("\"test\": [\"dotnet\", \"test\", \"tests/GreeterTests.cs\"]", "\"test\": [\"dotnet\", \"test\", \"tests/GreeterTests.cs\", \"src/Greeter.spec.cs\"]", StringComparison.Ordinal));
+        var judge = new GreenJudge(new Reconcile(fx.Git), fx.Git, TestServices.PlanReader, new TaskCommits(fx.Client), _runner);
+        fx.CheckoutChangeBranch();
+        Commit(fx, "src/Greeter.cs", TaskLoopFixture.StubSource, "T1", TaskCommits.Stubs);
+        TestGitFixture.Write(Path.Combine(fx.Product, "src/Greeter.spec.cs"), "// shared spec\n");
+        Commit(fx, "tests/GreeterTests.cs", "public class GreeterTests { }\n", "T1", TaskCommits.Test);
+        Commit(fx, "src/Greeter.cs", Impl, "T1", TaskCommits.Work);
+        Commit(fx, "tests/FarewellTests.cs", "public class FarewellTests { }\n", "T2", TaskCommits.Test);
+        var head = fx.Git.Tip(fx.Product, TaskLoopFixture.Branch)!;
+        TestGitFixture.Write(Path.Combine(fx.Product, "src/Greeter.spec.cs"), "// weakened\n");
+
+        var result = judge.Judge(fx.Context("judgeGreen", 1, 0, head, KataData()));
+
+        Assert.Equal("task.failed", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("src/Greeter.spec.cs", StringComparison.Ordinal));
+        Assert.Empty(_runner.Calls);
+    }
+
+    private static void Commit(TaskLoopFixture fx, string path, string text, string taskId, string step)
+    {
+        TestGitFixture.Write(Path.Combine(fx.Product, path), text);
+        TestGitFixture.Git(fx.Product, "add", "-A");
+        TestGitFixture.Git(fx.Product, "commit", "-q", "-m", $"step {taskId} {step}", "-m", $"Hoshin-Task: {taskId}\nHoshin-Step: {step}");
     }
 
     [Fact]

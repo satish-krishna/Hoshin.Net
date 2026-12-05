@@ -138,6 +138,7 @@ public sealed class DraftJudge(
             }
 
             found.AddRange(LightTrackBounds.Check(read, file));
+            found.AddRange(LightTrackKinds.Check(read, file));
 
             if (found.Count == 0)
             {

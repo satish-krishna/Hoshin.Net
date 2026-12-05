@@ -29,10 +29,12 @@ public sealed class JudgeScaffoldStepTests : IDisposable
 
         public int ExitCode { get; set; }
 
+        public string? Output { get; set; }
+
         public AllowListedCommandResult Run(string workingDirectory, IReadOnlyList<string> argv, TimeSpan? timeout = null, IReadOnlyDictionary<string, string>? extraEnv = null)
         {
             Calls.Add(string.Join(' ', argv));
-            return new AllowListedCommandResult(ExitCode, ExitCode == 0 ? "" : "error CS1002: ; expected", false, TimeSpan.Zero);
+            return new AllowListedCommandResult(ExitCode, ExitCode == 0 ? "" : Output ?? "error CS1002: ; expected", false, TimeSpan.Zero);
         }
     }
 
@@ -171,6 +173,20 @@ public sealed class JudgeScaffoldStepTests : IDisposable
 
         Assert.Equal("scaffold.passed", result.Event);
         Assert.Equal(2, TestGitFixture.Git(fx.Product, "show", "--name-only", "--format=", "HEAD").Split('\n').Length);
+    }
+
+    [Fact]
+    public void A_long_compile_failure_is_cut_to_a_bounded_problem()
+    {
+        WriteProduct("src/Greeter.cs", TaskLoopFixture.StubSource);
+        _runner.ExitCode = 1;
+        _runner.Output = "error CS1002: ; expected " + new string('x', 3000);
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("scaffold.failed", result.Event);
+        Assert.All(ProblemsOf(result), p => Assert.True(p.Length < 500));
+        Assert.Contains(ProblemsOf(result), p => p.Contains("CS1002", StringComparison.Ordinal));
     }
 
     [Fact]

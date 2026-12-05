@@ -73,7 +73,7 @@ public sealed class RedJudge(
         var red = RedClassifier.ClassifyAgainstStubs(result, TaskPaths.ProductionFiles(task));
         if (!red.IsValidRed)
         {
-            return Raise("red.failed", ctx, judgedKey, [$"`{string.Join(' ', argv)}`: {red.Summary}\n{result.Tail()}"]);
+            return Raise("red.failed", ctx, judgedKey, [CommandFailure.Describe(argv, result, TestTimeout, red.Summary)]);
         }
 
         var commit = git.CommitMarker(repo, branch, changed, TaskCommits.Paragraphs(TaskCommits.TestSubject(task.Id), task.Id, TaskCommits.Test));

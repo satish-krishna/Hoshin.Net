@@ -76,8 +76,8 @@ public sealed class JudgeDraftStepTests : IDisposable
         ### T1: Greet
 
         ```jsonc
-        { "id": "T1", "kind": "no-test", "updates": ["config/app.json"], "repo": "app",
-          "depends_on": [], "covers": ["@COVERS@"] }
+        { "id": "T1", "kind": "red-green", "creates": ["tests/Greeter1Tests.cs"], "updates": ["config/app.json"], "repo": "app",
+          "test": ["dotnet", "test", "tests/Greeter1Tests.cs"], "depends_on": [], "covers": ["@COVERS@"] }
         ```
 
         #### Change
@@ -222,14 +222,14 @@ public sealed class JudgeDraftStepTests : IDisposable
         Assert.Contains(ProblemsOf(result), p => p.Contains("config/missing.json", StringComparison.Ordinal));
     }
 
-    private static string Task(int n, string repo = "app", string covers = "") =>
+    private static string Task(int n, string repo = "app", string covers = "", string kind = "red-green") =>
         $$"""
 
         ### T{{n}}: Step {{n}}
 
         ```jsonc
-        { "id": "T{{n}}", "kind": "no-test", "updates": ["config/app.json"], "repo": "{{repo}}",
-          "depends_on": [], "covers": [{{covers}}] }
+        { "id": "T{{n}}", "kind": "{{kind}}", "creates": ["tests/Greeter{{n}}Tests.cs"], "updates": ["config/app.json"], "repo": "{{repo}}",
+          "test": ["dotnet", "test", "tests/Greeter{{n}}Tests.cs"], "depends_on": [], "covers": [{{covers}}] }
         ```
 
         #### Change
@@ -255,6 +255,19 @@ public sealed class JudgeDraftStepTests : IDisposable
     }
 
     [Fact]
+    public void A_docs_task_is_refused_by_the_statechart_light_track()
+    {
+        WriteDocs(plan: PlanTemplate.Replace("@COVERS@", "R1.1", StringComparison.Ordinal) + Task(2, kind: "docs").Replace("\"creates\": [\"tests/Greeter2Tests.cs\"], ", string.Empty, StringComparison.Ordinal).Replace("\"test\": [\"dotnet\", \"test\", \"tests/Greeter2Tests.cs\"], ", string.Empty, StringComparison.Ordinal));
+        var before = Commits();
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("draft.invalid", result.Event);
+        Assert.Contains(ProblemsOf(result), p => p.Contains("task T2 is docs; the statechart light track builds red-green tasks only for now", StringComparison.Ordinal));
+        Assert.Equal(before, Commits());
+    }
+
+    [Fact]
     public void Plan_across_two_repositories_is_invalid_and_commits_nothing()
     {
         WriteDocs(plan: PlanTemplate.Replace("@COVERS@", "R1.1", StringComparison.Ordinal) + Task(2, repo: "other"));
@@ -270,12 +283,12 @@ public sealed class JudgeDraftStepTests : IDisposable
     [Fact]
     public void Configured_test_patterns_in_the_marker_are_honored()
     {
-        TestGitFixture.Write(Path.Combine(_master, ".hoshin.json"), """{ "testPatterns": ["config/**"] }""");
+        TestGitFixture.Write(Path.Combine(_master, ".hoshin.json"), """{ "testPatterns": ["elsewhere/**"] }""");
 
         var result = _judge.Judge(Context());
 
         Assert.Equal("draft.invalid", result.Event);
-        Assert.Contains(ProblemsOf(result), p => p.Contains("is a test path", StringComparison.Ordinal));
+        Assert.Contains(ProblemsOf(result), p => p.Contains("lists no test path", StringComparison.Ordinal));
     }
 
     [Fact]

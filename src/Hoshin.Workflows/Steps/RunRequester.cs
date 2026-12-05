@@ -14,7 +14,7 @@ namespace Hoshin.Workflows.Steps;
 /// Decides what a Kata step state asks of the Workbench. It reads git, never the working tree, and it throws when the facts it needs are missing,
 /// which <see cref="RequestRunStep"/> turns into <c>step.error</c>: a request with a missing head or an unknown step is never written.
 /// </summary>
-public sealed class RunRequester(Reconcile reconcile, ChangeGit git, PlanReader planReader)
+public sealed class RunRequester(Reconcile reconcile, ChangeGit git, PlanReader planReader, TaskCommits commits)
 {
     /// <summary>
     /// Raises the drift event when an accepted document changed in git; otherwise settles with the <c>run</c> request for the step named by the
@@ -67,7 +67,7 @@ public sealed class RunRequester(Reconcile reconcile, ChangeGit git, PlanReader 
         {
             KataStep.Scaffold => TaskPaths.TestFiles(task),
             KataStep.WriteTests => TaskPaths.ProductionFiles(task),
-            _ => [.. TaskPaths.TestFiles(task), .. tasks.Take(index).SelectMany(TaskPaths.TestFiles)],
+            _ => [.. commits.FixedTests(git, ctx.Str("repo"), ctx.Str("branch"), ctx.Str("base"), tasks, index).Order(StringComparer.Ordinal)],
         };
         return (task, [.. deny.Distinct(StringComparer.Ordinal)]);
     }

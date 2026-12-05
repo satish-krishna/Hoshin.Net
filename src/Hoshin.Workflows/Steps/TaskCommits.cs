@@ -1,5 +1,7 @@
 using Hoshin.Workflow.Changes;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Git;
+using Hoshin.Workflows.Git;
 
 namespace Hoshin.Workflows.Steps;
 
@@ -52,6 +54,28 @@ public sealed class TaskCommits(IGitQuery query)
     /// <summary>Whether a commit in <c>baseRef..branch</c> of <paramref name="repo"/> carries both trailers for <paramref name="taskId"/> and <paramref name="step"/>.</summary>
     public bool Has(string repo, string branch, string baseRef, string taskId, string step) =>
         Find(repo, branch, baseRef, taskId, step) is not null;
+
+    /// <summary>
+    /// The test files the implement step may not change, read from git: for the task at <paramref name="index"/> and every earlier plan task that has a
+    /// <c>Hoshin-Step: test</c> commit on <c>baseRef..branch</c>, the files changed from the merge base to that commit that are tests by that task's own test rule.
+    /// The one owner of the set, used for the implement run's deny list and by the Green judge. A task without a test commit contributes nothing.
+    /// </summary>
+    public HashSet<string> FixedTests(ChangeGit git, string repo, string branch, string baseRef, IReadOnlyList<ParsedTask> tasks, int index)
+    {
+        ArgumentNullException.ThrowIfNull(git);
+        ArgumentNullException.ThrowIfNull(tasks);
+        var locked = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i <= index && i < tasks.Count; i++)
+        {
+            var task = tasks[i];
+            if (Find(repo, branch, baseRef, task.Id, Test) is { } sha)
+            {
+                locked.UnionWith(git.ChangedSinceBase(repo, baseRef, sha).Where(p => TaskPaths.IsTest(task, p)));
+            }
+        }
+
+        return locked;
+    }
 
     /// <summary>The commit in <c>baseRef..branch</c> of <paramref name="repo"/> that carries both trailers for <paramref name="taskId"/> and <paramref name="step"/>, or null.</summary>
     public string? Find(string repo, string branch, string baseRef, string taskId, string step)

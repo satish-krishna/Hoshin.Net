@@ -111,6 +111,19 @@ public sealed class JudgeRedStepTests : IDisposable
     }
 
     [Fact]
+    public void A_long_failure_is_cut_to_a_bounded_problem()
+    {
+        Write("tests/GreeterTests.cs", "public class GreeterTests { ");
+        _runner.Output = "tests/GreeterTests.cs(1,30): error CS1513: } expected " + new string('x', 3000);
+
+        var result = _judge.Judge(Context());
+
+        Assert.Equal("red.failed", result.Event);
+        Assert.All(ProblemsOf(result), p => Assert.True(p.Length < 600, p.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Contains(ProblemsOf(result), p => p.Contains("CS1513", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Missing_symbol_compile_error_is_not_Red()
     {
         Write("tests/GreeterTests.cs", "public class GreeterTests { }\n");

@@ -75,7 +75,7 @@ public sealed class RequestRunStepTests : IDisposable
     public RequestRunStepTests()
     {
         _git = new ChangeGit(_client, _client, _client, _client);
-        _requester = new RunRequester(new Reconcile(_git), _git, TestServices.PlanReader);
+        _requester = new RunRequester(new Reconcile(_git), _git, TestServices.PlanReader, new TaskCommits(_client));
         _master = TestGitFixture.InitRepo(
             Path.Combine(_tmp.Path, "master"),
             new Dictionary<string, string>
@@ -89,6 +89,19 @@ public sealed class RequestRunStepTests : IDisposable
     }
 
     public void Dispose() => _tmp.Dispose();
+
+    /// <summary>Commits files on the change branch the way the Red judge does: one commit carrying the task's test-step trailers.</summary>
+    private void CommitRed(string taskId, params (string Path, string Text)[] files)
+    {
+        TestGitFixture.Git(_product, "checkout", "-q", Branch);
+        foreach (var (path, text) in files)
+        {
+            TestGitFixture.Write(Path.Combine(_product, path), text);
+        }
+
+        TestGitFixture.Git(_product, "add", "-A");
+        TestGitFixture.Git(_product, "commit", "-q", "-m", $"test({taskId}): add failing tests", "-m", $"Hoshin-Task: {taskId}\nHoshin-Step: test");
+    }
 
     private ActivityContext Context(string state, int taskIndex = 1, int attempt = 0, long seq = 7, string entity = "greeting", bool accepted = true)
     {
@@ -237,13 +250,31 @@ public sealed class RequestRunStepTests : IDisposable
     }
 
     [Fact]
-    public void Implement_denies_this_and_earlier_tasks_test_files()
+    public void Implement_denies_the_test_files_this_and_earlier_tasks_fixed_at_Red()
     {
+        CommitRed("T1", ("tests/GreeterTests.cs", "// t1\n"));
+        CommitRed("T2", ("tests/FarewellTests.cs", "// t2\n"));
         var second = RunOf(_requester.Request(Context("implement", taskIndex: 1)));
         var first = RunOf(_requester.Request(Context("implement", taskIndex: 0)));
 
         Assert.Equal(["tests/FarewellTests.cs", "tests/GreeterTests.cs"], second.DenyPaths.Order().ToArray());
         Assert.Equal(["tests/GreeterTests.cs"], first.DenyPaths);
+    }
+
+    [Fact]
+    public void Implement_denies_an_undeclared_shared_test_fixture_changed_in_the_Red_commit()
+    {
+        CommitRed("T1", ("tests/GreeterTests.cs", "// t1\n"), ("tests/Support/Fixture.cs", "// shared\n"));
+
+        var run = RunOf(_requester.Request(Context("implement", taskIndex: 0)));
+
+        Assert.Equal(["tests/GreeterTests.cs", "tests/Support/Fixture.cs"], run.DenyPaths.Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Implement_denies_nothing_before_the_tests_are_committed()
+    {
+        Assert.Empty(RunOf(_requester.Request(Context("implement", taskIndex: 0))).DenyPaths);
     }
 
     [Fact]
@@ -282,6 +313,8 @@ public sealed class RequestRunStepTests : IDisposable
     [Fact]
     public void The_plan_is_read_from_git_not_the_working_tree()
     {
+        CommitRed("T1", ("tests/GreeterTests.cs", "// t1\n"));
+        CommitRed("T2", ("tests/FarewellTests.cs", "// t2\n"));
         var ctx = Context("implement");
         TestGitFixture.Write(Path.Combine(_master, ChangeDir, "plan.md"), "garbage that does not parse");
 

@@ -241,11 +241,13 @@ public sealed class RedGreenPolicy : ITaskVerdictPolicy
         new(context.Task.Id, context.Attempt, context.StartHead, false, redSummary, reasons, context.At);
 }
 
-internal static partial class TaskCommitHelpers
+/// <summary>Text helpers for the messages a task verdict carries.</summary>
+public static partial class TaskCommitHelpers
 {
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespaceRegex();
 
+    /// <summary>The text on one line (runs of whitespace become a space), cut to 400 characters with an ellipsis.</summary>
     public static string Squash(string text)
     {
         var s = WhitespaceRegex().Replace(text, " ").Trim();

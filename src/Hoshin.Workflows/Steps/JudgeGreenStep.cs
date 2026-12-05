@@ -59,7 +59,7 @@ public sealed class GreenJudge(
         }
 
         var changed = git.ChangesSince(repo, RunHead(ctx));
-        var locked = FixedTests(repo, branch, baseRef, tasks, index);
+        var locked = commits.FixedTests(git, repo, branch, baseRef, tasks, index);
         if (changed.Where(locked.Contains).ToList() is { Count: > 0 } edited)
         {
             return Failed(ctx, judgedKey, [$"the implement run changed test files fixed at Red or owned by an earlier task: {string.Join(", ", edited)}"]);
@@ -67,12 +67,12 @@ public sealed class GreenJudge(
 
         var argv = task.Test is { Length: > 0 } test
             ? test
-            : throw new InvalidOperationException($"task {task.Id} has no test command; the plan check refuses a testable task like this.");
+            : throw new InvalidOperationException($"task {task.Id} has no test command.");
 
         var result = runner.Run(repo, argv, TestTimeout);
         if (!result.Ok)
         {
-            return Failed(ctx, judgedKey, [$"`{string.Join(' ', argv)}` does not pass:\n{result.Tail()}"]);
+            return Failed(ctx, judgedKey, [CommandFailure.Describe(argv, result, TestTimeout, "does not pass")]);
         }
 
         var commit = git.CommitMarker(repo, branch, changed, TaskCommits.Paragraphs(TaskCommits.WorkSubject(branch, task.Id, task.Name), task.Id, TaskCommits.Work));
@@ -93,25 +93,6 @@ public sealed class GreenJudge(
         ctx.Obj("run")?["head"] is JsonValue h && h.TryGetValue<string>(out var head)
             ? head
             : throw new InvalidOperationException("Entity data has no run.head: there is no start commit to compare the work with.");
-
-    /// <summary>
-    /// The test files no implement run may change, read from git: for this task and every earlier task in the plan, the test files (by that task's own test rule)
-    /// that the branch changed up to the task's <c>Hoshin-Step: test</c> commit. A task without a test commit yet contributes nothing.
-    /// </summary>
-    private HashSet<string> FixedTests(string repo, string branch, string baseRef, List<ParsedTask> tasks, int index)
-    {
-        var locked = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i <= index; i++)
-        {
-            var task = tasks[i];
-            if (commits.Find(repo, branch, baseRef, task.Id, TaskCommits.Test) is { } sha)
-            {
-                locked.UnionWith(git.ChangedSinceBase(repo, baseRef, sha).Where(p => TaskPaths.IsTest(task, p)));
-            }
-        }
-
-        return locked;
-    }
 
     private static ActivityResult Passed(int index, string? judgedKey) =>
         ActivityResult.Raise("task.passed", new JsonObject { ["taskIndex"] = index + 1, ["attempt"] = 0, ["problems"] = new JsonArray(), ["judgedKey"] = judgedKey });

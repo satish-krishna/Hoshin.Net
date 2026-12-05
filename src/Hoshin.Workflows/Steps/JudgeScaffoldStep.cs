@@ -126,7 +126,7 @@ public sealed class ScaffoldJudge(
         }
 
         var result = runner.Run(repo, argv, CompileTimeout);
-        return result.Ok ? [] : [$"`{string.Join(' ', argv)}` fails after the scaffold:\n{result.Tail()}"];
+        return result.Ok ? [] : [CommandFailure.Describe(argv, result, CompileTimeout, "fails after the scaffold")];
     }
 
     /// <summary>The task's compile command, else the build behind its <c>dotnet test</c> command, else null.</summary>
