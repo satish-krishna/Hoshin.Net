@@ -1,0 +1,14 @@
+{
+  "name": "hoshin-lite",
+  "owner": {
+    "name": "Hoshin.Net"
+  },
+  "description": "An experiment: Hoshin's skills without its workflow engine.",
+  "plugins": [
+    {
+      "name": "hoshin-lite",
+      "source": "./plugin",
+      "description": "Hoshin's authoring skills with no workflow engine and no guards, and a checker for CI."
+    }
+  ]
+}

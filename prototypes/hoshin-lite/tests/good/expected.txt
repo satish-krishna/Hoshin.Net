@@ -1,2 +1,2 @@
 exit 0
-hoshin-lite check: intent.md, spec.md, plan.md read with no problems
+hoshin-lite check: intent.md, spec.md read with no problems, and every scenario is named by a test

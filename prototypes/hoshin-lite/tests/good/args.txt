@@ -1,1 +1,1 @@
-change --root repo
+greet-by-name --tests repo

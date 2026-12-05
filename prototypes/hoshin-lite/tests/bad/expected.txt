@@ -1,32 +1,32 @@
 exit 1
-change/intent.md:2: front matter lacks author
-change/intent.md:2: status is done, not draft, accepted or rejected
-change/intent.md:11: section `## Affected users and systems` is out of order
-change/intent.md:11: section `## Affected users and systems` is empty
-change/intent.md:13: section `## Constraints` is missing
-change/intent.md:15: a template placeholder is still there: Greet <user name> by name.
-change/spec.md:2: front matter lacks "layout": 2
-change/spec.md:13: requirement R1 has no @from:<source> tag tracing it to the intent
-change/spec.md:16: scenario R1.1 is covered by T1 and T2; exactly one task covers it, the others support it
-change/spec.md:21: scenario R2.2 sits under requirement R1
-change/spec.md:21: scenario R2.2 is covered by no task
-change/spec.md:26: requirement R2 cites @from:D7, but the intent's Decisions record no D7
-change/spec.md:29: scenario R2.1 uses <greeting> but its examples lack it
-change/spec.md:29: scenario R2.1 is covered by no task
-change/spec.md:38: requirement R3 has no scenario
-change/spec.md:41: scenario R4.1 is not part of the requirements the checker read from the gherkin block
-change/plan.md:9: shared decision "What counts as no name?" is owned by T9, which is not in the plan
-change/plan.md:17: task T1 has no `#### Tests` section
-change/plan.md:19: task T1 names no path: list what it creates, updates or deletes
-change/plan.md:23: task T1 is red-green but has no test command
-change/plan.md:24: task T1 has a `files` field: say which paths it creates, updates and deletes instead
-change/plan.md:25: T1 covers R5.1, which is not in the spec
-change/plan.md:26: T1 depends on T2, which does not come before it
-change/plan.md:36: task T2 path `/abs/README.md` is not a relative file path from the repository root
-change/plan.md:36: task T2 lists `docs/a.md` more than once
-change/plan.md:38: heading says T2, fields say T3
-change/plan.md:42: T2 uses "What counts as no name?" but does not depend on its owner T9
-change/plan.md:44: task T2 is docs, so it has no test command
-change/plan.md:52: `### T3 - trim names` looks like a task heading but is not `### T<n>: <name>`
-change/plan.md:54: `Example: `"id": "T4"` in prose is fine inside inline code? No: the raw scan still sees it.` is not part of any task the checker read; quote examples as "id": "<task id>"
+greet-by-name/intent.md:2: front matter lacks author
+greet-by-name/intent.md:2: status is done, not draft, accepted or rejected
+greet-by-name/intent.md:11: section `## Affected users and systems` is out of order
+greet-by-name/intent.md:11: section `## Affected users and systems` is empty
+greet-by-name/intent.md:13: section `## Constraints` is missing
+greet-by-name/intent.md:15: a template placeholder is still there: Greet <user name> by name.
+greet-by-name/spec.md:2: front matter lacks "layout": 2
+greet-by-name/spec.md:13: requirement R1 has no @from:<source> tag tracing it to the intent
+greet-by-name/spec.md:16: scenario R1.1 is covered by T1 and T2; exactly one task covers it, the others support it
+greet-by-name/spec.md:21: scenario R2.2 sits under requirement R1
+greet-by-name/spec.md:21: scenario R2.2 is covered by no task
+greet-by-name/spec.md:26: requirement R2 cites @from:D7, but the intent's Decisions record no D7
+greet-by-name/spec.md:29: scenario R2.1 uses <greeting> but its examples lack it
+greet-by-name/spec.md:29: scenario R2.1 is covered by no task
+greet-by-name/spec.md:38: requirement R3 has no scenario
+greet-by-name/spec.md:41: scenario R4.1 is not part of the requirements the checker read from the gherkin block
+greet-by-name/plan.md:9: shared decision "What counts as no name?" is owned by T9, which is not in the plan
+greet-by-name/plan.md:17: task T1 has no `#### Tests` section
+greet-by-name/plan.md:19: task T1 names no path: list what it creates, updates or deletes
+greet-by-name/plan.md:23: task T1 is red-green but has no test command
+greet-by-name/plan.md:24: task T1 has a `files` field: say which paths it creates, updates and deletes instead
+greet-by-name/plan.md:25: T1 covers R5.1, which is not in the spec
+greet-by-name/plan.md:26: T1 depends on T2, which does not come before it
+greet-by-name/plan.md:36: task T2 path `/abs/README.md` is not a relative file path from the repository root
+greet-by-name/plan.md:36: task T2 lists `docs/a.md` more than once
+greet-by-name/plan.md:38: heading says T2, fields say T3
+greet-by-name/plan.md:42: T2 uses "What counts as no name?" but does not depend on its owner T9
+greet-by-name/plan.md:44: task T2 is docs, so it has no test command
+greet-by-name/plan.md:52: `### T3 - trim names` looks like a task heading but is not `### T<n>: <name>`
+greet-by-name/plan.md:54: `Example: `"id": "T4"` in prose is fine inside inline code? No: the raw scan still sees it.` is not part of any task the checker read; quote examples as "id": "<task id>"
 hoshin-lite check: 30 problems

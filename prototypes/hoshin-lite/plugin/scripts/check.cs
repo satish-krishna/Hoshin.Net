@@ -1,12 +1,14 @@
 #!/usr/bin/env dotnet
-// hoshin-lite check: reads a change folder's intent.md, spec.md and plan.md and reports every place where a
-// document does not have the shape the skills promise. It decides nothing and blocks nothing: the agent runs it
-// on its own work, and CI runs the same script on the pull request.
+// hoshin-lite check: reads a change folder's intent.md, spec.md and (optional) plan.md and reports every place
+// where a document does not have the shape the skills promise. It decides nothing and blocks nothing: the agent
+// runs it on its own work, and CI runs the same script on the pull request.
 //
-//   dotnet check.cs <change folder> [--root <dir> | --root <repo>=<dir>]...
+//   dotnet check.cs <change folder> [--tests <dir>]... [--root <dir> | --root <repo>=<dir>]...
 //
-// Exit 0: no problems. Exit 1: problems, one per line as <file>:<line>: <message>. Exit 2: usage error.
+// With --tests, it also checks the link between the spec and the tests: every scenario of the spec is named by a
+// test as <change>/<scenario ID> (for example greet-by-name/R1.1), and no test names a scenario the spec lacks.
 // With --root, plan paths are also checked against that checkout's working tree.
+// Exit 0: no problems. Exit 1: problems, one per line as <file>:<line>: <message>. Exit 2: usage error.
 #:package Gherkin@43.0.0
 #:property EnableNETAnalyzers=false
 
@@ -29,6 +31,7 @@ internal static class Cli
         string? folder = null;
         var roots = new Dictionary<string, string>(StringComparer.Ordinal);
         string? defaultRoot = null;
+        var testRoots = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--root" && i + 1 < args.Length)
@@ -44,9 +47,13 @@ internal static class Cli
                     defaultRoot = Path.GetFullPath(value);
                 }
             }
+            else if (args[i] == "--tests" && i + 1 < args.Length)
+            {
+                testRoots.Add(Path.GetFullPath(args[++i]));
+            }
             else if (args[i] is "-h" or "--help")
             {
-                Console.WriteLine("usage: dotnet check.cs <change folder> [--root <dir> | --root <repo>=<dir>]...");
+                Console.WriteLine("usage: dotnet check.cs <change folder> [--tests <dir>]... [--root <dir> | --root <repo>=<dir>]...");
                 return 0;
             }
             else if (folder is null && !args[i].StartsWith('-'))
@@ -63,7 +70,7 @@ internal static class Cli
         if (folder is null || !Directory.Exists(folder))
         {
             Console.Error.WriteLine(folder is null
-                ? "usage: dotnet check.cs <change folder> [--root <dir> | --root <repo>=<dir>]..."
+                ? "usage: dotnet check.cs <change folder> [--tests <dir>]... [--root <dir> | --root <repo>=<dir>]..."
                 : $"hoshin-lite check: {folder} is not a folder");
             return 2;
         }
@@ -101,14 +108,26 @@ internal static class Cli
             }
         }
 
+        if (testRoots.Count > 0)
+        {
+            if (spec is null)
+            {
+                problems.Add(new Problem(Show("spec.md"), 1, "--tests needs the change's spec.md, and there is none"));
+            }
+            else
+            {
+                TraceCheck.Run(spec, Path.GetFileName(Path.GetFullPath(folder).TrimEnd('/', '\\')), testRoots, problems);
+            }
+        }
+
         var order = new List<string> { Show("intent.md"), Show("spec.md"), Show("plan.md") };
-        foreach (var p in problems.OrderBy(p => order.IndexOf(p.File)).ThenBy(p => p.Line))
+        foreach (var p in problems.OrderBy(p => order.IndexOf(p.File) is var o && o < 0 ? order.Count : o).ThenBy(p => p.File, StringComparer.Ordinal).ThenBy(p => p.Line))
         {
             Console.WriteLine($"{p.File}:{p.Line}: {p.Message}");
         }
 
         Console.WriteLine(problems.Count == 0
-            ? $"hoshin-lite check: {string.Join(", ", found)} read with no problems"
+            ? $"hoshin-lite check: {string.Join(", ", found)} read with no problems{(testRoots.Count > 0 ? ", and every scenario is named by a test" : "")}"
             : $"hoshin-lite check: {problems.Count} problem{(problems.Count == 1 ? "" : "s")}");
         return problems.Count == 0 ? 0 : 1;
     }
@@ -1112,5 +1131,104 @@ internal static class RepoCheck
         {
             return false;
         }
+    }
+}
+
+/// <summary>
+/// The link between the spec and the tests: each scenario is named by at least one test as <c>&lt;change&gt;/&lt;ID&gt;</c>,
+/// and every such name in a test points at a scenario the spec has. The change name keeps IDs of different changes apart.
+/// </summary>
+internal static class TraceCheck
+{
+    private static readonly string[] SkipFolders = ["bin", "obj", "node_modules", ".git", "dist", "artifacts", ".angular", "coverage"];
+    private static readonly string[] TestFolders = ["test", "tests", "__tests__", "spec", "specs"];
+    private static readonly string[] SourceExtensions =
+        [".cs", ".fs", ".vb", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".py", ".java", ".kt", ".go", ".rs", ".rb", ".feature"];
+
+    public static void Run(SpecFacts spec, string change, List<string> roots, List<Problem> problems)
+    {
+        var tag = new Regex($@"(?<![\w/-]){Regex.Escape(change)}/(R[0-9]+(?:\.[0-9]+)?)(?![\w.])");
+        var scenarios = spec.Requirements.SelectMany(r => r.Scenarios).Where(s => s.Id.Length > 0).ToList();
+        var known = scenarios.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var rules = spec.Requirements.Select(r => r.Id).Where(id => id.Length > 0).ToHashSet(StringComparer.Ordinal);
+        var named = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var file in roots.SelectMany(TestFiles).Distinct().Order(StringComparer.Ordinal))
+        {
+            var lines = File.ReadAllLines(file);
+            var show = Path.GetRelativePath(Directory.GetCurrentDirectory(), file).Replace('\\', '/');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                foreach (Match m in tag.Matches(lines[i]))
+                {
+                    var id = m.Groups[1].Value;
+                    if (known.Contains(id))
+                    {
+                        named.Add(id);
+                    }
+                    else if (rules.Contains(id))
+                    {
+                        problems.Add(new Problem(show, i + 1, $"{change}/{id} names a requirement; name the scenario the test proves, such as {change}/{id}.1"));
+                    }
+                    else
+                    {
+                        problems.Add(new Problem(show, i + 1, $"{change}/{id} is not a scenario of the spec: the test drifted from it, or the spec lost a scenario"));
+                    }
+                }
+            }
+        }
+
+        foreach (var s in scenarios.Where(s => !named.Contains(s.Id)))
+        {
+            problems.Add(new Problem(spec.File, s.Line, $"scenario {s.Id} is named by no test (tag one as {change}/{s.Id})"));
+        }
+    }
+
+    private static IEnumerable<string> TestFiles(string root)
+    {
+        if (File.Exists(root))
+        {
+            return [root];
+        }
+
+        if (!Directory.Exists(root))
+        {
+            return [];
+        }
+
+        var files = new List<string>();
+        var pending = new Stack<(string Dir, bool InTests)>();
+        pending.Push((root, IsTestFolder(Path.GetFileName(root))));
+        while (pending.Count > 0)
+        {
+            var (dir, inTests) = pending.Pop();
+            foreach (var sub in Directory.EnumerateDirectories(dir))
+            {
+                var name = Path.GetFileName(sub);
+                if (!SkipFolders.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    pending.Push((sub, inTests || IsTestFolder(name)));
+                }
+            }
+
+            files.AddRange(Directory.EnumerateFiles(dir).Where(f =>
+                SourceExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && (inTests || IsTestFile(Path.GetFileName(f)))));
+        }
+
+        return files;
+    }
+
+    private static bool IsTestFolder(string name) =>
+        TestFolders.Contains(name, StringComparer.OrdinalIgnoreCase)
+        || name.EndsWith(".Tests", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".Test", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTestFile(string name)
+    {
+        var stem = Path.GetFileNameWithoutExtension(name);
+        return stem.EndsWith("Tests", StringComparison.Ordinal) || stem.EndsWith("Test", StringComparison.Ordinal)
+            || stem.EndsWith(".spec", StringComparison.OrdinalIgnoreCase) || stem.EndsWith(".test", StringComparison.OrdinalIgnoreCase)
+            || stem.EndsWith("_test", StringComparison.OrdinalIgnoreCase) || stem.StartsWith("test_", StringComparison.OrdinalIgnoreCase)
+            || Path.GetExtension(name).Equals(".feature", StringComparison.OrdinalIgnoreCase);
     }
 }

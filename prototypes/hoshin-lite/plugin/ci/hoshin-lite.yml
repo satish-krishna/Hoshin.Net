@@ -1,0 +1,50 @@
+# Copy to .github/workflows/hoshin-lite.yml, and copy the plugin's scripts/check.cs and
+# scripts/Directory.Build.props to .github/hoshin-lite/ in the same repository.
+#
+# For each change folder the pull request touches (intent/<system>/changes/<change>/), it checks the shape of
+# intent.md, spec.md and plan.md. When the pull request also changes files outside intent/, it checks that every
+# scenario of the spec is named by a test, and that no test names a scenario the spec lacks.
+name: hoshin-lite
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Check the changes this pull request touches
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+          DOTNET_NOLOGO: "1"
+        run: |
+          base="origin/$BASE_REF"
+          touched=$(git diff --name-only "$base"...HEAD)
+          changes=$(printf '%s\n' "$touched" | grep -E '^intent/[^/]+/changes/[^/]+/' | cut -d/ -f1-4 | sort -u || true)
+          if [ -z "$changes" ]; then
+            echo "This pull request touches no change folder."
+            exit 0
+          fi
+          code_changed=$(printf '%s\n' "$touched" | grep -v '^intent/' || true)
+          status=0
+          for change in $changes; do
+            [ -d "$change" ] || continue
+            echo "::group::$change"
+            if [ -n "$code_changed" ] && [ -f "$change/spec.md" ]; then
+              dotnet .github/hoshin-lite/check.cs "$change" --tests . || status=1
+            else
+              dotnet .github/hoshin-lite/check.cs "$change" || status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $status

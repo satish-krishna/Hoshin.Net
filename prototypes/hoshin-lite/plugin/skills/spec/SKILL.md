@@ -54,6 +54,7 @@ Feature: <intent title>
 
 - All requirements live in the one `gherkin` block. Every `Rule` carries exactly one `@R<n>` and at least one `@from:<source>`; every scenario sits under a `Rule` and carries exactly one `@R<n>.<m>` whose `n` is its rule's. IDs are used once.
 - Write `@R<n>` or `@R<n>.<m>` elsewhere in the document only to quote a requirement the block defines.
+- Scenario IDs are permanent once the spec is accepted: the build tags each test with `<change>/<scenario ID>` (for example `greet-by-name/R1.1`), and CI matches those tags against this spec. To drop a scenario, remove it; never reuse its ID for different behavior.
 
 ## Check your work
 
