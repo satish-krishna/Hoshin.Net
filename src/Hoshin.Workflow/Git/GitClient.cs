@@ -475,7 +475,7 @@ public sealed class ProcessGitClient(ICommandRunner runner) : IGitClient, IGitDi
             return [.. Enumerable.Range(1, File.ReadAllText(Path.Combine(dir, path)).Split('\n').Length)];
         }
 
-        var r = Run(dir, ["--literal-pathspecs", "diff", "-U0", "--no-color", .. DiffOptions, rev, "--", path]);
+        var r = Run(dir, ["--literal-pathspecs", "diff", "-U0", "--no-color", "--ignore-cr-at-eol", .. DiffOptions, rev, "--", path]);
         if (!r.Ok)
         {
             throw new CouldNotRunException($"git diff failed in {dir}: {(string.IsNullOrEmpty(r.Stderr) ? r.Stdout : r.Stderr).Trim()}");
