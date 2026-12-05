@@ -1,0 +1,2 @@
+exit 0
+hoshin-lite check: intent.md, spec.md, plan.md read with no problems

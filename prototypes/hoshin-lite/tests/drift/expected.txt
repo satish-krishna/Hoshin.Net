@@ -1,0 +1,5 @@
+exit 1
+greet-by-name/spec.md:25: scenario R2.1 is named by no test (tag one as greet-by-name/R2.1)
+web/src/app/greeting.spec.ts:6: greet-by-name/R3.1 is not a scenario of the spec: the test drifted from it, or the spec lost a scenario
+web/src/app/greeting.spec.ts:10: greet-by-name/R2 names a requirement; name the scenario the test proves, such as greet-by-name/R2.1
+hoshin-lite check: 3 problems

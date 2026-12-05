@@ -1,0 +1,8 @@
+{
+  "name": "hoshin-lite",
+  "version": "0.1.0",
+  "description": "Hoshin's authoring skills with no workflow engine and no guards: context, intent and spec written with people, a build workflow the agent runs itself, a review against the repository's guidelines, and one checker that CI runs to catch drift from the spec.",
+  "author": { "name": "Hoshin.Net" },
+  "license": "MIT",
+  "keywords": ["spec", "gherkin", "tdd", "intent", "review"]
+}
