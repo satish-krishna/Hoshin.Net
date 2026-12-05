@@ -16,14 +16,21 @@ public sealed class JudgeReviewStepTests : IDisposable
     private readonly TaskLoopFixture _fx = new();
     private readonly ReviewJudge _judge;
 
-    public JudgeReviewStepTests() =>
-        _judge = new ReviewJudge(new Reconcile(_fx.Git), _fx.Git, _fx.Client, TestServices.ReviewReader);
+    public JudgeReviewStepTests()
+    {
+        _fx.CheckoutChangeBranch();
+        _judge = new ReviewJudge(new Reconcile(_fx.Git), _fx.Git, _fx.Client, TestServices.ReviewReader, TestServices.PlanReader);
+    }
+
+    private string Tip() => _fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch)!;
 
     public void Dispose() => _fx.Dispose();
 
-    private static string Review(params (string Id, string Severity)[] findings)
+    private string Review(params (string Id, string Severity)[] findings) => ReviewAt(Tip()[..7], findings);
+
+    private static string ReviewAt(string commit, params (string Id, string Severity)[] findings)
     {
-        var text = "```jsonc\n{ \"layout\": 2 }\n```\n\n# Review findings\n\n## Review 1\n\n```jsonc\n{ \"review\": 1, \"reviewed_at\": \"2026-12-04\", \"commits\": { \"app\": \"1234567\" } }\n```\n";
+        var text = "```jsonc\n{ \"layout\": 2 }\n```\n\n# Review findings\n\n## Review 1\n\n```jsonc\n{ \"review\": 1, \"reviewed_at\": \"2026-12-04\", \"commits\": { \"app\": \"" + commit + "\" } }\n```\n";
         foreach (var (id, severity) in findings)
         {
             text += $"\n### {id}\n\n```jsonc\n{{ \"id\": \"{id}\", \"severity\": \"{severity}\", \"file\": \"src/Greeter.cs\", \"line\": 4 }}\n```\n\nTitle of {id}.\n";
@@ -118,6 +125,54 @@ public sealed class JudgeReviewStepTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => _judge.Judge(Context()));
 
         Assert.Equal(before, MasterCommits());
+    }
+
+    [Fact]
+    public void Invalid_review_text_is_bounded()
+    {
+        var many = ReviewAt("1234567");
+        for (var i = 1; i <= 40; i++)
+        {
+            many += $"\n### F{i}\n\n```jsonc\n{{ \"id\": \"F{i}\", \"file\": \"src/Greeter.cs\", \"line\": 4 }}\n```\n\nTitle.\n";
+        }
+
+        WriteReview(many);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => _judge.Judge(Context()));
+
+        Assert.True(ex.Message.Length < 500, ex.Message);
+    }
+
+    [Fact]
+    public void A_review_of_an_older_tip_is_step_error_and_is_not_committed()
+    {
+        WriteReview(Review());
+        _fx.CommitStep("T1", TaskCommits.Work);
+        var before = MasterCommits();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => _judge.Judge(Context()));
+
+        Assert.Contains("run the review again", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("app", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(before, MasterCommits());
+    }
+
+    [Fact]
+    public void A_review_that_names_no_commit_for_the_repository_is_step_error()
+    {
+        WriteReview(Review().Replace("\"app\"", "\"other\"", StringComparison.Ordinal));
+
+        var ex = Assert.Throws<InvalidOperationException>(() => _judge.Judge(Context()));
+
+        Assert.Contains("no commit", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_review_of_the_full_tip_routes_normally()
+    {
+        WriteReview(ReviewAt(Tip()));
+
+        Assert.Equal("review.clean", _judge.Judge(Context()).Event);
     }
 
     [Fact]

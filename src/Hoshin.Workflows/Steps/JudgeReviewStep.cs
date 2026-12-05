@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Hoshin.Workflow.Documents;
+using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Git;
@@ -13,14 +14,14 @@ namespace Hoshin.Workflows.Steps;
 /// (<c>build/review.md</c> in the change folder), commits it on the master branch, and routes on the latest review's findings.
 /// Every outcome carries <c>judgedKey</c>.
 /// </summary>
-public sealed class ReviewJudge(Reconcile reconcile, ChangeGit git, IGitStatus status, ReviewReader reviewReader)
+public sealed class ReviewJudge(Reconcile reconcile, ChangeGit git, IGitStatus status, ReviewReader reviewReader, PlanReader planReader)
 {
     private const string HighSeverity = "high";
 
     /// <summary>
     /// <c>review.clean</c> when the latest review has no findings, <c>review.high</c> when any is <c>high</c>, else <c>review.findings</c>; <c>problems</c> holds
     /// one line per finding (its id and first line). A review document already committed with the same content is not committed again, and the same
-    /// outcome is raised. <c>draft.changedAfterAccept</c> on drift is checked before anything is read or committed. A checkout on another branch, a missing
+    /// outcome is raised. The review must cover the current tip of the change branch (<see cref="ReviewCoverage"/>), or this throws as well. <c>draft.changedAfterAccept</c> on drift is checked before anything is read or committed. A checkout on another branch, a missing
     /// or invalid review throws, which <see cref="JudgeReviewStep"/> turns into <c>step.error</c>.
     /// </summary>
     public ActivityResult Judge(ActivityContext ctx)
@@ -51,11 +52,16 @@ public sealed class ReviewJudge(Reconcile reconcile, ChangeGit git, IGitStatus s
         var read = reviewReader.Read(File.ReadAllText(full), path);
         if (read.Problems.Count > 0)
         {
-            throw new InvalidOperationException($"the review is invalid: {string.Join("; ", read.Problems.Select(p => $"{p.File}:{p.Line}: {p.Message}"))}");
+            throw new InvalidOperationException($"the review is invalid: {TaskCommitHelpers.Squash(string.Join("; ", read.Problems.Select(p => $"{p.File}:{p.Line}: {p.Message}")))}");
         }
 
         var latest = read.Document.Reviews.LastOrDefault()
             ?? throw new InvalidOperationException($"{path} holds no review section.");
+
+        if (Uncovered(ctx, latest) is { } stale)
+        {
+            throw new InvalidOperationException(stale);
+        }
 
         var committed = git.BlobAt(master, branch, path) is not null && !status.DiffersFromHead(master, path);
         if (!committed)
@@ -75,6 +81,17 @@ public sealed class ReviewJudge(Reconcile reconcile, ChangeGit git, IGitStatus s
             ["problems"] = new JsonArray([.. latest.Findings.Select(f => (JsonNode?)JsonValue.Create(Title(f)))]),
             ["judgedKey"] = judgedKey,
         });
+    }
+
+    /// <summary>The review's coverage problem: its header must name the current tip of the change branch under the plan's repository name, as the done step requires.</summary>
+    private string? Uncovered(ActivityContext ctx, ParsedReviewSection latest)
+    {
+        var repo = ctx.Str("repo");
+        var branch = ctx.Str("branch");
+        var tip = git.Tip(repo, branch) ?? throw new InvalidOperationException($"{repo} has no branch '{branch}' to review.");
+        var key = AcceptedPlan.Tasks(git, planReader, ctx).Select(t => t.Repo).FirstOrDefault()
+            ?? throw new InvalidOperationException("the accepted plan has no task, so there is no repository to review.");
+        return ReviewCoverage.Problem(latest, key, tip);
     }
 
     private static string Title(ParsedFinding finding)

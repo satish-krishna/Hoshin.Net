@@ -3,6 +3,7 @@ using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
+using Hoshin.Workflow.Workspace;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Definitions;
 using Hoshin.Workflows.Git;
@@ -70,6 +71,9 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<ScaffoldJudge>();
         services.TryAddSingleton<RedJudge>();
         services.TryAddSingleton<GreenJudge>();
+        services.TryAddSingleton<ChangeRecordStore>();
+        services.TryAddSingleton<MarkerReader>();
+        services.TryAddSingleton<ScopeRules>();
         services.TryAddSingleton<ReviewJudge>();
         services.TryAddSingleton<ReviewReader>();
         services.TryAddSingleton<IPullRequestClient, GhPullRequestClient>();

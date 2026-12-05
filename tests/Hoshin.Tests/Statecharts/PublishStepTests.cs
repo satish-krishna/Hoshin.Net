@@ -1,6 +1,10 @@
+using System.Text.Json.Nodes;
 using Hoshin.Tests.Unit;
+using Hoshin.Workflow.Changes;
+using Hoshin.Workflow.Common;
 using Hoshin.Workflow.Engine;
 using Hoshin.Workflow.Git;
+using Hoshin.Workflow.Workspace;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Git;
 using Hoshin.Workflows.Steps;
@@ -8,39 +12,56 @@ using Xunit;
 
 namespace Hoshin.Tests.Statecharts;
 
-/// <summary>Publish: the plan's own tests re-run on the branch tip, the branch pushed with credentials that reach only the push, one pull request, all of it idempotent.</summary>
+/// <summary>
+/// Publish: the plan's own tests re-run on a clean branch tip, the product branch and the master branch pushed with credentials that reach only the push,
+/// one pull request each, all of it idempotent.
+/// </summary>
+[Collection("process-environment")]
 public sealed class PublishStepTests : IDisposable
 {
+    private const string MasterBranch = "docs/greeting";
+
     private readonly TaskLoopFixture _fx = new();
     private readonly TestCommandRunner _tests = new();
     private readonly FakePullRequests _prs = new();
     private readonly PushRecorder _recorder = new(new ProcessCommandRunner());
     private readonly BranchPublisher _publisher;
-    private readonly string _remote;
 
     public PublishStepTests()
     {
+        PrepareMaster(_fx);
         _fx.CheckoutChangeBranch();
         _fx.CommitStep("T1", TaskCommits.Work);
-        _remote = _fx.Product + ".remote.git";
         _publisher = Create(_fx, _tests, _prs, _recorder);
     }
 
     public void Dispose() => _fx.Dispose();
 
+    /// <summary>Puts the master checkout on its own branch, one commit ahead of <c>main</c> (the review the judge committed), as it is when publish runs.</summary>
+    private static void PrepareMaster(TaskLoopFixture fx)
+    {
+        TestGitFixture.Git(fx.Master, "checkout", "-q", "-b", MasterBranch);
+        TestGitFixture.Commit(fx.Master, new() { [$"{TaskLoopFixture.ChangeDir}/build/review.md"] = "# review\n" }, "docs(greeting): review 1");
+    }
+
     private static BranchPublisher Create(TaskLoopFixture fx, IAllowListedCommandRunner tests, IPullRequestClient prs, ICommandRunner gitRunner)
     {
         var git = new ProcessGitClient(gitRunner);
-        return new BranchPublisher(new Reconcile(fx.Git), fx.Git, TestServices.PlanReader, git, git, prs, tests);
+        var files = new PhysicalFileSystem();
+        var scopes = new ScopeRules(new ChangeRecordStore(files), new MarkerReader(files), files);
+        return new BranchPublisher(new Reconcile(fx.Git), fx.Git, TestServices.PlanReader, git, git, git, git, git, prs, tests, scopes);
     }
 
-    private ActivityContext Context(TaskLoopFixture? fx = null) => (fx ?? _fx).Context("publish", 2);
+    private static ActivityContext Context(TaskLoopFixture fx) =>
+        fx.Context("publish", 2, extra: new JsonObject { ["masterBranch"] = MasterBranch });
 
-    private string RemoteTip() =>
-        TestGitFixture.Git(_remote, "rev-parse", "--verify", "--quiet", $"refs/heads/{TaskLoopFixture.Branch}^{{commit}}");
+    private ActivityContext Context() => Context(_fx);
 
-    private bool RemoteHasBranch() =>
-        TestGitFixture.Git(_remote, "branch", "--list", TaskLoopFixture.Branch).Contains(TaskLoopFixture.Branch, StringComparison.Ordinal);
+    private static string RemoteTip(string repo, string branch) =>
+        TestGitFixture.Git(repo + ".remote.git", "rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}");
+
+    private static bool RemoteHas(string repo, string branch) =>
+        TestGitFixture.Git(repo + ".remote.git", "branch", "--list", branch).Contains(branch, StringComparison.Ordinal);
 
     private sealed class TestCommandRunner : IAllowListedCommandRunner
     {
@@ -59,7 +80,9 @@ public sealed class PublishStepTests : IDisposable
 
     private sealed class FakePullRequests : IPullRequestClient
     {
-        public List<OpenPullRequestInput> Opened { get; } = [];
+        private readonly Dictionary<string, PullRequestRef> _open = [];
+
+        public List<(string Repo, OpenPullRequestInput Input)> Opened { get; } = [];
 
         public string? SignIn { get; set; }
 
@@ -69,8 +92,7 @@ public sealed class PublishStepTests : IDisposable
 
         public string? SignInProblem(string cwd, string? host) => SignIn;
 
-        public PullRequestRef? OpenPullRequest(string cwd, string branch) =>
-            Opened.Count > 0 ? new PullRequestRef("https://example.test/pr/1", 1) : null;
+        public PullRequestRef? OpenPullRequest(string cwd, string branch) => _open.GetValueOrDefault($"{cwd}|{branch}");
 
         public OpenPullRequestResult OpenNew(string cwd, OpenPullRequestInput pr)
         {
@@ -79,17 +101,19 @@ public sealed class PublishStepTests : IDisposable
                 return new OpenPullRequestResult(null, OpenError);
             }
 
-            Opened.Add(pr);
-            return new OpenPullRequestResult(new PullRequestRef("https://example.test/pr/1", 1), null);
+            Opened.Add((cwd, pr));
+            var made = new PullRequestRef($"https://example.test/pr/{Opened.Count}", Opened.Count);
+            _open[$"{cwd}|{pr.Head}"] = made;
+            return new OpenPullRequestResult(made, null);
         }
 
         public string? StateOf(string cwd, string url) => PullRequestStates.Open;
     }
 
-    /// <summary>Runs every command for real and keeps the environment each push was given.</summary>
+    /// <summary>Runs every command for real and keeps the directory and environment of each push.</summary>
     private sealed class PushRecorder(ICommandRunner inner) : ICommandRunner
     {
-        public List<IReadOnlyDictionary<string, string>> Pushes { get; } = [];
+        public List<(string Dir, IReadOnlyDictionary<string, string> Env)> Pushes { get; } = [];
 
         public CommandOutcome Run(CommandRequest request)
         {
@@ -107,7 +131,7 @@ public sealed class PublishStepTests : IDisposable
         {
             if (request.Argv.Contains("push", StringComparer.Ordinal))
             {
-                Pushes.Add(request.ExtraEnvironment ?? []);
+                Pushes.Add((request.WorkingDirectory, request.ExtraEnvironment ?? []));
             }
         }
     }
@@ -123,7 +147,7 @@ public sealed class PublishStepTests : IDisposable
         Assert.Equal("draft.changedAfterAccept", result.Event);
         Assert.Empty(_tests.Calls);
         Assert.Empty(_recorder.Pushes);
-        Assert.False(RemoteHasBranch());
+        Assert.False(RemoteHas(_fx.Product, TaskLoopFixture.Branch));
         Assert.Empty(_prs.Opened);
     }
 
@@ -135,24 +159,47 @@ public sealed class PublishStepTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => _publisher.Publish(Context()));
 
         Assert.Contains("main", ex.Message, StringComparison.Ordinal);
-        Assert.False(RemoteHasBranch());
+        Assert.False(RemoteHas(_fx.Product, TaskLoopFixture.Branch));
+    }
+
+    [Theory]
+    [InlineData("untracked")]
+    [InlineData("modified")]
+    public void A_dirty_checkout_is_step_error_with_nothing_pushed(string kind)
+    {
+        TestGitFixture.Write(Path.Combine(_fx.Product, kind == "untracked" ? "src/New.cs" : "src/Greeter.cs"), "// not committed\n");
+
+        var ex = Assert.Throws<InvalidOperationException>(() => _publisher.Publish(Context()));
+
+        Assert.Contains("uncommitted", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(_tests.Calls);
+        Assert.Empty(_recorder.Pushes);
+        Assert.Empty(_prs.Opened);
     }
 
     [Fact]
-    public void Publish_pushes_once_and_records_the_pr()
+    public void Publish_pushes_both_branches_once_and_records_both_prs()
     {
         var first = _publisher.Publish(Context());
         var second = _publisher.Publish(Context());
 
         Assert.Equal("publish.succeeded", first.Event);
         Assert.Equal("https://example.test/pr/1", first.Payload!["prUrl"]!.GetValue<string>());
+        Assert.Equal("https://example.test/pr/2", first.Payload["masterPrUrl"]!.GetValue<string>());
         Assert.Equal("publish.succeeded", second.Event);
         Assert.Equal("https://example.test/pr/1", second.Payload!["prUrl"]!.GetValue<string>());
-        Assert.Equal(_fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch), RemoteTip());
-        Assert.Single(_recorder.Pushes);
-        var pr = Assert.Single(_prs.Opened);
-        Assert.Equal("main", pr.Base);
-        Assert.Equal(TaskLoopFixture.Branch, pr.Head);
+        Assert.Equal("https://example.test/pr/2", second.Payload["masterPrUrl"]!.GetValue<string>());
+        Assert.Equal(_fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch), RemoteTip(_fx.Product, TaskLoopFixture.Branch));
+        Assert.Equal(_fx.Git.Tip(_fx.Master, MasterBranch), RemoteTip(_fx.Master, MasterBranch));
+        Assert.Equal([_fx.Product, _fx.Master], _recorder.Pushes.Select(p => p.Dir));
+        Assert.Equal(2, _prs.Opened.Count);
+        var (productRepo, product) = _prs.Opened[0];
+        Assert.Equal(_fx.Product, productRepo);
+        Assert.Equal(("main", TaskLoopFixture.Branch, "greeting"), (product.Base, product.Head, product.Title));
+        var (masterRepo, master) = _prs.Opened[1];
+        Assert.Equal(_fx.Master, masterRepo);
+        Assert.Equal(("main", MasterBranch), (master.Base, master.Head));
+        Assert.Contains("https://example.test/pr/1", master.Body, StringComparison.Ordinal);
         Assert.Equal(2, _tests.Calls.Count);
         Assert.Equal($"{_fx.Product}|dotnet test tests/GreeterTests.cs", _tests.Calls[0]);
         Assert.Equal($"{_fx.Product}|dotnet test tests/FarewellTests.cs", _tests.Calls[1]);
@@ -162,16 +209,18 @@ public sealed class PublishStepTests : IDisposable
     public void A_pushed_branch_without_a_pr_opens_one_without_pushing_again()
     {
         TestGitFixture.Git(_fx.Product, "push", "-q", "origin", TaskLoopFixture.Branch);
+        TestGitFixture.Git(_fx.Master, "push", "-q", "origin", MasterBranch);
 
         var result = _publisher.Publish(Context());
 
         Assert.Equal("publish.succeeded", result.Event);
         Assert.Empty(_recorder.Pushes);
-        Assert.Single(_prs.Opened);
+        Assert.Equal(2, _prs.Opened.Count);
+        Assert.Equal(2, _tests.Calls.Count);
     }
 
     [Fact]
-    public void A_moved_branch_is_pushed_again()
+    public void A_moved_product_branch_is_pushed_again_and_the_master_branch_is_not()
     {
         _publisher.Publish(Context());
         _fx.CommitStep("T2", TaskCommits.Work);
@@ -179,12 +228,13 @@ public sealed class PublishStepTests : IDisposable
         var result = _publisher.Publish(Context());
 
         Assert.Equal("publish.succeeded", result.Event);
-        Assert.Equal(2, _recorder.Pushes.Count);
-        Assert.Equal(_fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch), RemoteTip());
+        Assert.Equal([_fx.Product, _fx.Master, _fx.Product], _recorder.Pushes.Select(p => p.Dir));
+        Assert.Equal(_fx.Git.Tip(_fx.Product, TaskLoopFixture.Branch), RemoteTip(_fx.Product, TaskLoopFixture.Branch));
+        Assert.Equal(4, _tests.Calls.Count);
     }
 
     [Fact]
-    public void Failing_tests_at_publish_fail_it()
+    public void Failing_tests_at_publish_fail_it_with_nothing_pushed()
     {
         _tests.ExitCode = 1;
         _tests.Output = "Failed Demo.GreeterTests.Greets\nAssert.Equal() Failure";
@@ -197,7 +247,8 @@ public sealed class PublishStepTests : IDisposable
         Assert.Contains("Assert.Equal() Failure", error, StringComparison.Ordinal);
         Assert.Equal("publish", result.Payload["stuckFrom"]!.GetValue<string>());
         Assert.Empty(_recorder.Pushes);
-        Assert.False(RemoteHasBranch());
+        Assert.False(RemoteHas(_fx.Product, TaskLoopFixture.Branch));
+        Assert.False(RemoteHas(_fx.Master, MasterBranch));
         Assert.Empty(_prs.Opened);
     }
 
@@ -225,15 +276,62 @@ public sealed class PublishStepTests : IDisposable
     }
 
     [Fact]
-    public void A_refused_push_is_publish_failed()
+    public void A_remote_that_cannot_be_reached_fails_before_anything_is_pushed()
     {
         TestGitFixture.Git(_fx.Product, "remote", "set-url", "origin", Path.Combine(_fx.Product, "no-such-remote"));
 
         var result = _publisher.Publish(Context());
 
         Assert.Equal("publish.failed", result.Event);
-        Assert.Contains("push", result.Payload!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("cannot be reached", result.Payload!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_recorder.Pushes);
         Assert.Empty(_prs.Opened);
+    }
+
+    [Fact]
+    public void A_remote_master_branch_holding_other_work_fails_before_either_repository_is_pushed()
+    {
+        TestGitFixture.Git(_fx.Master, "push", "-q", "origin", MasterBranch);
+        TestGitFixture.Git(_fx.Master, "reset", "-q", "--hard", "HEAD~1");
+        TestGitFixture.Commit(_fx.Master, new() { ["other.txt"] = "different history\n" }, "docs(greeting): other");
+
+        var result = _publisher.Publish(Context());
+
+        Assert.Equal("publish.failed", result.Event);
+        Assert.Contains("already taken", result.Payload!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_recorder.Pushes);
+        Assert.False(RemoteHas(_fx.Product, TaskLoopFixture.Branch));
+        Assert.Empty(_prs.Opened);
+    }
+
+    [Fact]
+    public void A_refused_push_is_publish_failed()
+    {
+        var hook = Path.Combine(_fx.Product, ".git", "hooks", "pre-push");
+        TestGitFixture.Write(hook, "#!/bin/sh\necho refused by hook >&2\nexit 1\n");
+
+        var result = _publisher.Publish(Context());
+
+        Assert.Equal("publish.failed", result.Event);
+        Assert.Contains("pushing", result.Payload!["lastError"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(_prs.Opened);
+    }
+
+    [Fact]
+    public void The_title_comes_from_the_naming_template_the_base_branch_declares()
+    {
+        TestGitFixture.Git(_fx.Master, "checkout", "-q", "main");
+        TestGitFixture.Commit(
+            _fx.Master,
+            new() { [".hoshin.json"] = """{"version":1,"layout":"workspace","hooks":{},"gateRetries":3,"systems":{"demo":{"repos":["app"],"naming":{"branch":"{type}/{slug}","pullRequestTitle":"{type}({scope}): {title}"}}}}""" },
+            "chore: marker");
+        TestGitFixture.Git(_fx.Master, "checkout", "-q", MasterBranch);
+        TestGitFixture.Git(_fx.Master, "merge", "-q", "--no-edit", "main");
+
+        var result = _publisher.Publish(Context());
+
+        Assert.Equal("publish.succeeded", result.Event);
+        Assert.Equal("fix(demo): greeting", _prs.Opened[0].Input.Title);
     }
 
     [Fact]
@@ -245,6 +343,7 @@ public sealed class PublishStepTests : IDisposable
         using var fx = new TaskLoopFixture(plan => plan
             .Replace("\"test\": [\"dotnet\", \"test\", \"tests/GreeterTests.cs\"]", $"\"test\": [{dump}]", StringComparison.Ordinal)
             .Replace("\"test\": [\"dotnet\", \"test\", \"tests/FarewellTests.cs\"]", $"\"test\": [{dump}]", StringComparison.Ordinal));
+        PrepareMaster(fx);
         fx.CheckoutChangeBranch();
         fx.CommitStep("T1", TaskCommits.Work);
         var recorder = new PushRecorder(new ProcessCommandRunner());
@@ -278,7 +377,7 @@ public sealed class PublishStepTests : IDisposable
             Assert.DoesNotContain(name, seen, StringComparison.OrdinalIgnoreCase);
         }
 
-        var push = Assert.Single(recorder.Pushes);
-        Assert.Equal("s3cret-value", push["GCM_HOSHIN_TEST_TOKEN"]);
+        Assert.Equal(2, recorder.Pushes.Count);
+        Assert.All(recorder.Pushes, push => Assert.Equal("s3cret-value", push.Env["GCM_HOSHIN_TEST_TOKEN"]));
     }
 }

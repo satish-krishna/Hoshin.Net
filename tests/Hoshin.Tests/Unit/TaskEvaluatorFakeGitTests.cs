@@ -6,6 +6,7 @@ using Xunit;
 
 namespace Hoshin.Tests.Unit;
 
+[Collection("process-environment")]
 public sealed class TaskEvaluatorFakeGitTests
 {
     [Fact]

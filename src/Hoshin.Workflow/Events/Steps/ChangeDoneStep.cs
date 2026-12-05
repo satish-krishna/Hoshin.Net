@@ -121,10 +121,9 @@ public sealed class ChangeDoneStep(
 
             foreach (var r in repoList)
             {
-                latest.Commits.TryGetValue(r.Repo, out var at);
-                if (string.IsNullOrEmpty(at) || !r.Head.StartsWith(at, StringComparison.Ordinal))
+                if (ReviewCoverage.Problem(latest, r.Repo, r.Head) is { } uncovered)
                 {
-                    problems.Add($"the latest review covered {r.Repo} at {at ?? "no commit"}, but its branch is now at {r.Head[..Math.Min(7, r.Head.Length)]}: run the review again");
+                    problems.Add(uncovered);
                 }
             }
         }
@@ -376,11 +375,9 @@ public sealed class ChangeDoneStep(
 
             foreach (var app in touched)
             {
-                latest.Commits.TryGetValue(app, out var at);
-                var head = HeadOfApp(app);
-                if (string.IsNullOrEmpty(at) || !head.StartsWith(at, StringComparison.Ordinal))
+                if (ReviewCoverage.Problem(latest, app, HeadOfApp(app)) is { } uncovered)
                 {
-                    problems.Add($"the latest review covered {app} at {at ?? "no commit"}, but its branch is now at {head[..Math.Min(7, head.Length)]}: run the review again");
+                    problems.Add(uncovered);
                 }
             }
         }
@@ -562,29 +559,8 @@ public sealed class ChangeDoneStep(
         return FrontMatter.TryGetScalar(File.ReadAllText(file), file, "title") ?? "";
     }
 
-    private string PullRequestTitle(EventContext ctx, ChangeRecord record)
-    {
-        var title = IntentTitle(ctx.Folder);
-        if (string.IsNullOrEmpty(title))
-        {
-            title = ctx.Change;
-        }
-
-        var revision = ctx.Base is null ? null : _git.BaseRevision(ctx.Master, ctx.Base);
-        var marker = revision is null ? null : _git.ShowFile(ctx.Master, revision, MarkerConstants.FileName);
-        if (marker is null)
-        {
-            return title;
-        }
-
-        var naming = NamingService.NamingFromText(marker, ctx.System, ".hoshin.json on the base branch");
-        if (!naming.Declared || string.IsNullOrEmpty(naming.Setting?.PullRequestTitle))
-        {
-            return title;
-        }
-
-        return NamingService.RenderNaming(naming.Setting, new NamingValues(record.Type, record.Scope, ctx.Change, title)).PullRequestTitle ?? title;
-    }
+    private string PullRequestTitle(EventContext ctx, ChangeRecord record) =>
+        PullRequestTitles.Render(_git, _git, ctx.Master, ctx.Base, ctx.System, ctx.Change, IntentTitle(ctx.Folder), record.Type, record.Scope);
 
     private ChangeRecord RecordOf(EventContext ctx)
     {
@@ -603,31 +579,6 @@ public sealed class ChangeDoneStep(
             []);
     }
 
-    private string? RemoteProblem(string repo, string path, string branch, string head)
-    {
-        var url = _git.Out(path, ["remote", "get-url", "origin"]);
-        if (string.IsNullOrEmpty(url))
-        {
-            return $"{repo} has no remote named origin to push to";
-        }
-
-        var listed = _git.Run(path, ["ls-remote", "--heads", "origin", $"refs/heads/{branch}"]);
-        if (!listed.Ok)
-        {
-            return $"{repo}'s remote cannot be reached: {listed.Stderr.Trim()}";
-        }
-
-        var remoteHead = listed.Stdout.Trim().Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        if (string.IsNullOrEmpty(remoteHead))
-        {
-            return null;
-        }
-
-        if (_git.CommitOf(path, remoteHead) is not null && _git.IsAncestor(path, remoteHead, head))
-        {
-            return null;
-        }
-
-        return $"{branch} is already taken on {repo}'s remote by work that is not on this machine's branch: pick a new name with change rename, and nothing is pushed";
-    }
+    private string? RemoteProblem(string repo, string path, string branch, string head) =>
+        RemoteBranch.Inspect(_git, _git, _git, repo, path, branch, head).Problem;
 }
