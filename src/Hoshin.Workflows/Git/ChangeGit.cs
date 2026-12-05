@@ -33,6 +33,10 @@ public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches b
     /// <summary>The paths that differ between two revs.</summary>
     public IReadOnlyList<string> ChangedFiles(string repo, string from, string to) => status.ChangedFilesBetween(repo, from, to, ["."]);
 
+    /// <summary>The paths that differ between where <paramref name="to"/> left <paramref name="baseRef"/> (their merge base) and <paramref name="to"/>.</summary>
+    public IReadOnlyList<string> ChangedSinceBase(string repo, string baseRef, string to) =>
+        ChangedFiles(repo, branches.MergeBase(repo, baseRef, to) ?? baseRef, to);
+
     /// <summary>
     /// Every path a run changed since <paramref name="fromRev"/>: the commits after it on HEAD, plus the checkout's uncommitted and untracked files
     /// (listed file by file, never as a folder). Sorted, no duplicates.

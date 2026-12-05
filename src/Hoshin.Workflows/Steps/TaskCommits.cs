@@ -1,3 +1,4 @@
+using Hoshin.Workflow.Changes;
 using Hoshin.Workflow.Git;
 
 namespace Hoshin.Workflows.Steps;
@@ -29,19 +30,39 @@ public sealed class TaskCommits(IGitQuery query)
     /// <summary>The subject of a task's failing-tests commit.</summary>
     public static string TestSubject(string taskId) => $"test({taskId}): add failing tests";
 
+    /// <summary>
+    /// The commit type of a task's implementation commit: the change branch's own prefix (branches are <c>&lt;type&gt;/&lt;kebab&gt;</c>), as the two-commit split took it from the change record,
+    /// and <c>feat</c> when the branch carries none of the allowed types.
+    /// </summary>
+    public static string WorkType(string branch)
+    {
+        ArgumentNullException.ThrowIfNull(branch);
+        var slash = branch.IndexOf('/', StringComparison.Ordinal);
+        var type = slash > 0 ? branch[..slash] : null;
+        return type is not null && ChangeRecordStore.CommitTypes.Contains(type) ? type : "feat";
+    }
+
+    /// <summary>The subject of a task's implementation commit: <c>&lt;type&gt;(&lt;task&gt;): &lt;title&gt;</c>.</summary>
+    public static string WorkSubject(string branch, string taskId, string title) => $"{WorkType(branch)}({taskId}): {title}";
+
     /// <summary>The commit message paragraphs for <paramref name="subject"/>: the subject, then the trailer block for the task and step.</summary>
     public static IReadOnlyList<string> Paragraphs(string subject, string taskId, string step) =>
         [subject, $"{TaskTrailer}: {taskId}\n{StepTrailer}: {step}\nGenerated-By: hoshin"];
 
     /// <summary>Whether a commit in <c>baseRef..branch</c> of <paramref name="repo"/> carries both trailers for <paramref name="taskId"/> and <paramref name="step"/>.</summary>
-    public bool Has(string repo, string branch, string baseRef, string taskId, string step)
+    public bool Has(string repo, string branch, string baseRef, string taskId, string step) =>
+        Find(repo, branch, baseRef, taskId, step) is not null;
+
+    /// <summary>The commit in <c>baseRef..branch</c> of <paramref name="repo"/> that carries both trailers for <paramref name="taskId"/> and <paramref name="step"/>, or null.</summary>
+    public string? Find(string repo, string branch, string baseRef, string taskId, string step)
     {
         var ofTask = query.CommitsWithTrailer(repo, baseRef, branch, TaskTrailer)
             .Where(c => c.Values.Contains(taskId, StringComparer.Ordinal))
             .Select(c => c.Sha)
             .ToHashSet(StringComparer.Ordinal);
-        return ofTask.Count > 0
-            && query.CommitsWithTrailer(repo, baseRef, branch, StepTrailer)
-                .Any(c => ofTask.Contains(c.Sha) && c.Values.Contains(step, StringComparer.Ordinal));
+        return ofTask.Count == 0
+            ? null
+            : query.CommitsWithTrailer(repo, baseRef, branch, StepTrailer)
+                .FirstOrDefault(c => ofTask.Contains(c.Sha) && c.Values.Contains(step, StringComparer.Ordinal))?.Sha;
     }
 }
