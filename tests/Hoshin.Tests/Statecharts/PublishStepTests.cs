@@ -206,6 +206,21 @@ public sealed class PublishStepTests : IDisposable
     }
 
     [Fact]
+    public void A_published_change_stays_published_when_a_test_run_left_untracked_output()
+    {
+        var first = _publisher.Publish(Context());
+        TestGitFixture.Write(Path.Combine(_fx.Product, "TestResults", "run.trx"), "output of a test run\n");
+
+        var again = _publisher.Publish(Context());
+
+        Assert.Equal("publish.succeeded", again.Event);
+        Assert.Equal(first.Payload!["prUrl"]!.GetValue<string>(), again.Payload!["prUrl"]!.GetValue<string>());
+        Assert.Equal(2, _tests.Calls.Count);
+        Assert.Equal(2, _recorder.Pushes.Count);
+        Assert.Equal(2, _prs.Opened.Count);
+    }
+
+    [Fact]
     public void A_pushed_branch_without_a_pr_opens_one_without_pushing_again()
     {
         TestGitFixture.Git(_fx.Product, "push", "-q", "origin", TaskLoopFixture.Branch);

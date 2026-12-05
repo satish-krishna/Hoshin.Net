@@ -37,7 +37,7 @@ public sealed class BranchPublisher(
     /// <summary>
     /// <c>publish.succeeded</c> with <c>prUrl</c> (the product pull request) and <c>masterPrUrl</c> (the master repository's, absent when the master repository and
     /// branch are the product's), <c>publish.failed</c> with <c>lastError</c> when a test, a remote or sign-in check, a push or a pull request fails, or
-    /// <c>draft.changedAfterAccept</c> on drift, which is checked before anything is read or run. A checkout on another branch or with uncommitted files
+    /// <c>draft.changedAfterAccept</c> on drift, which is checked before anything is read or run. A checkout on another branch or with uncommitted files (checked only when something is left to publish)
     /// throws, which <see cref="PublishStep"/> turns into <c>step.error</c>: the tests would not run on what is pushed.
     /// </summary>
     public ActivityResult Publish(ActivityContext ctx)
@@ -49,12 +49,13 @@ public sealed class BranchPublisher(
         }
 
         var repo = ctx.Str("repo");
-        RequireCleanBranch(repo, ctx.Str("branch"));
         var targets = Targets(ctx);
         if (targets.All(t => t.Done))
         {
             return Succeeded(targets);
         }
+
+        RequireCleanBranch(repo, ctx.Str("branch"));
 
         var problem = FailingTest(ctx, repo) ?? targets.Select(Preflight).FirstOrDefault(p => p is not null);
         if (problem is not null)
