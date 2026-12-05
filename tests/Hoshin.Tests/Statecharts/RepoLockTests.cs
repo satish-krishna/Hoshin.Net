@@ -26,7 +26,7 @@ public sealed class RepoLockTests
         ["states"] = new JsonObject
         {
             ["created"] = On(("start", "awaitingRepos"), ("skip", "draftDecision")),
-            ["awaitingRepos"] = With("claim-repos", ("repos.granted", "taskStart"), ("drift", "draftDecision"), ("step.error", "errored")),
+            ["awaitingRepos"] = Guarded(With("claim-repos", ("repos.granted", "taskStart"), ("drift", "draftDecision"), ("step.error", "errored"))),
             ["taskStart"] = On(("drift", "draftDecision"), ("repos.granted", "regranted")),
             ["regranted"] = On(),
             ["draftDecision"] = With("release-repos", ("again", "awaitingRepos"), ("step.error", "errored")),
@@ -43,13 +43,49 @@ public sealed class RepoLockTests
         ["initial"] = "awaitingRepos",
         ["states"] = new JsonObject
         {
-            ["awaitingRepos"] = On(("repos.granted", "taskStart"), ("drift", "draftDecision")),
+            ["awaitingRepos"] = Guarded(On(("repos.granted", "taskStart"), ("drift", "draftDecision"))),
             ["taskStart"] = On(("drift", "draftDecision"), ("repos.granted", "regranted")),
             ["regranted"] = On(),
             ["draftDecision"] = On(("again", "awaitingRepos")),
         },
     }.ToJsonString();
 
+
+    /// <summary>A change stub whose claim settles late (after a delay), so a grant can land while the claim activity is still running.</summary>
+    private static string SlowChange() => new JsonObject
+    {
+        ["entityType"] = "probe-slow",
+        ["version"] = 1,
+        ["dataSchema"] = LightSchema(),
+        ["initial"] = "created",
+        ["states"] = new JsonObject
+        {
+            ["created"] = On(("start", "awaitingRepos")),
+            ["awaitingRepos"] = Guarded(With("probe-slow-claim", ("repos.granted", "taskStart"))),
+            ["taskStart"] = On(),
+        },
+    }.ToJsonString();
+
+    /// <summary>Puts the real <c>hoshin-light</c> guard on the stub's <c>repos.granted</c> transition.</summary>
+    private static JsonObject Guarded(JsonObject state)
+    {
+        var light = JsonNode.Parse(TrackDefinitions.All.Single(d => d.EntityType == "hoshin-light").Json)!;
+        var guard = light["states"]!["awaitingRepos"]!["on"]!["repos.granted"]![0]!["when"]!.GetValue<string>();
+        state["on"]!["repos.granted"]![0]!["when"] = guard;
+        return state;
+    }
+
+    private static JsonObject Claimant(string change) => new() { ["claimant"] = change, ["claimSeq"] = 1 };
+
+    public sealed class ProbeSlowClaim(Microsoft.Extensions.Logging.ILogger<ProbeSlowClaim> log, Shokunin.Statecharts.Runtime.IEntityStore entities)
+        : Hoshin.Workflows.Activities.ActivityStep(log, entities)
+    {
+        protected override async Task<Hoshin.Workflows.Activities.ActivityResult> Run(Hoshin.Workflows.Activities.ActivityContext ctx, CancellationToken ct)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            return Hoshin.Workflows.Activities.ActivityResult.Settle(new JsonObject { ["claimSeq"] = 5 });
+        }
+    }
     private static JsonObject On(params (string Evt, string To)[] transitions) => With(null, transitions);
 
     private static JsonObject With(string? activity, params (string Evt, string To)[] transitions)
@@ -71,9 +107,10 @@ public sealed class RepoLockTests
 
     private static async Task<HostFixture> Host()
     {
-        var host = await HostFixture.Start();
+        var host = await HostFixture.Start(extra: b => Hoshin.Workflows.Activities.ActivityCatalog.Register(b, "probe-slow-claim", typeof(ProbeSlowClaim)));
         await host.PublishDefinition(ActiveChange());
         await host.PublishDefinition(PassiveChange());
+        await host.PublishDefinition(SlowChange());
         return host;
     }
 
@@ -83,7 +120,7 @@ public sealed class RepoLockTests
         {
             ["id"] = id,
             ["definitionId"] = definition,
-            ["data"] = data ?? new JsonObject { ["repo"] = Path, ["repoEntity"] = Repo },
+            ["data"] = data ?? new JsonObject { ["repo"] = Path, ["repoEntity"] = Repo, ["claimSeq"] = definition == "probe-stub" ? 1 : null },
         }.ToJsonString();
         using var response = await host.Client.PostAsync("/v1/entities", new StringContent(body, Encoding.UTF8, "application/json"));
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
@@ -162,10 +199,10 @@ public sealed class RepoLockTests
         await using var host = await Host();
         await Create(host, "change-a", "probe-stub");
         await CreateRepo(host);
-        await host.Command(Repo, "claim-1", "claim", new JsonObject { ["claimant"] = "change-a" });
+        await host.Command(Repo, "claim-1", "claim", Claimant("change-a"));
         await InState(host, "change-a", "taskStart");
 
-        await host.Command(Repo, "claim-2", "claim", new JsonObject { ["claimant"] = "change-a" });
+        await host.Command(Repo, "claim-2", "claim", Claimant("change-a"));
 
         await InState(host, "change-a", "regranted");
         await Held(host, "change-a");
@@ -177,7 +214,7 @@ public sealed class RepoLockTests
         await using var host = await Host();
         await Create(host, "change-a", "probe-stub");
         await CreateRepo(host);
-        await host.Command(Repo, "claim-1", "claim", new JsonObject { ["claimant"] = "change-a" });
+        await host.Command(Repo, "claim-1", "claim", Claimant("change-a"));
         await InState(host, "change-a", "taskStart");
 
         // change-a is in a holding state (it claimed again): a late release must not free what it was just granted.
@@ -193,7 +230,7 @@ public sealed class RepoLockTests
         await Create(host, "change-a", "probe-stub");
         await Create(host, "change-b", "probe-stub");
         await CreateRepo(host);
-        await host.Command(Repo, "claim-1", "claim", new JsonObject { ["claimant"] = "change-a" });
+        await host.Command(Repo, "claim-1", "claim", Claimant("change-a"));
         await InState(host, "change-a", "taskStart");
 
         await host.Command(Repo, "release-1", "release", new JsonObject { ["releaser"] = "change-b" });
@@ -208,12 +245,12 @@ public sealed class RepoLockTests
         await Create(host, "change-a", "probe-stub");
         await Create(host, "change-b", "probe-stub");
         await CreateRepo(host);
-        await host.Command(Repo, "claim-a", "claim", new JsonObject { ["claimant"] = "change-a" });
+        await host.Command(Repo, "claim-a", "claim", Claimant("change-a"));
         await InState(host, "change-a", "taskStart");
 
         // change-a leaves the holding states without releasing (draftDecision here has no release activity).
         await host.Command("change-a", "drift-a", "drift", new JsonObject());
-        await host.Command(Repo, "claim-b", "claim", new JsonObject { ["claimant"] = "change-b" });
+        await host.Command(Repo, "claim-b", "claim", Claimant("change-b"));
 
         await InState(host, "change-b", "taskStart");
         await Held(host, "change-b");
@@ -292,5 +329,74 @@ public sealed class RepoLockTests
         {
             Assert.Equal(expected, Hoshin.Workflows.Steps.RepoLock.EntityId(path));
         }
+    }
+
+    [Fact]
+    public async Task A_grant_for_an_older_claim_does_not_move_a_change_in_a_newer_entry()
+    {
+        await using var host = await Host();
+        await Create(host, "change-a", "probe-stub");   // claimSeq 1: the claim of this awaitingRepos entry
+
+        // A stale grant from an earlier entry (claim seq 0) is dropped; the current one is applied.
+        Assert.Equal("dropped_unhandled", await host.Command("change-a", "stale-grant", "repos.granted", new JsonObject { ["grantFor"] = 0 }));
+        Assert.Equal("awaitingRepos", (await host.Entity("change-a"))["state"]!.GetValue<string>());
+
+        Assert.Equal("applied", await host.Command("change-a", "good-grant", "repos.granted", new JsonObject { ["grantFor"] = 1 }));
+        await InState(host, "change-a", "taskStart");
+    }
+
+    [Fact]
+    public async Task A_grant_landing_before_claim_repos_settles_is_held_then_taken()
+    {
+        await using var host = await Host();
+        await Create(host, "change-s", "probe-slow");
+        await Start(host, "change-s");
+
+        // The claim activity is still running (claimSeq not written): the guard fails, so the grant is held, then replayed after the settle.
+        var status = await host.Command("change-s", "early-grant", "repos.granted", new JsonObject { ["grantFor"] = 5 });
+
+        Assert.Equal("applied", status);
+        await InState(host, "change-s", "taskStart");
+    }
+
+    [Fact]
+    public async Task A_queued_change_that_left_the_holding_states_without_releasing_is_skipped_at_hand_off()
+    {
+        await using var host = await Host();
+        foreach (var c in new[] { "change-a", "change-b", "change-c" })
+        {
+            await Create(host, c, "probe-stub");
+        }
+
+        await CreateRepo(host);
+        await host.Command(Repo, "claim-a", "claim", Claimant("change-a"));
+        await InState(host, "change-a", "taskStart");
+        await host.Command(Repo, "claim-b", "claim", Claimant("change-b"));
+        await host.Command(Repo, "claim-c", "claim", Claimant("change-c"));
+        await Held(host, "change-a", "change-b", "change-c");
+
+        // change-b is a ghost: it left awaitingRepos with no release. Then the holder releases.
+        await host.Command("change-b", "drift-b", "drift", new JsonObject());
+        await host.Command("change-a", "drift-a", "drift", new JsonObject());
+        await host.Command(Repo, "release-a", "release", new JsonObject { ["releaser"] = "change-a" });
+
+        await InState(host, "change-c", "taskStart");
+        await Held(host, "change-c");
+    }
+
+    [Fact]
+    public async Task A_stale_claim_from_a_change_that_is_not_holding_is_ignored()
+    {
+        await using var host = await Host();
+        await Create(host, "change-a", "probe-stub");
+        await Create(host, "change-b", "probe-stub");
+        await CreateRepo(host);
+        await host.Command(Repo, "claim-a", "claim", Claimant("change-a"));
+        await InState(host, "change-a", "taskStart");
+        await host.Command("change-b", "drift-b", "drift", new JsonObject());
+
+        await host.Command(Repo, "claim-b", "claim", Claimant("change-b"));
+
+        await Held(host, "change-a");
     }
 }

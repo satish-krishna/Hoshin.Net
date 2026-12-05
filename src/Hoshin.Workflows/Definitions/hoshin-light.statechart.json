@@ -52,6 +52,18 @@
           "null"
         ]
       },
+      "claimSeq": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "grantFor": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "request": {
         "type": [
           "string",
@@ -364,6 +376,7 @@
       "on": {
         "repos.granted": [
           {
+            "when": "data.grantFor != null && data.claimSeq != null && data.grantFor == data.claimSeq",
             "to": "taskStart"
           }
         ],

@@ -9,6 +9,12 @@ namespace Hoshin.Workflows.Steps;
 /// <c>done</c>, <c>stopped</c> and <c>draftDecision</c>; the <c>hoshin-repo</c> entity grants, queues and releases in its working states.
 /// Every command carries one lowercase id and is never retried: a receiver in a working state holds it, and a relaunch replays the same id.
 /// </summary>
+/// <remarks>
+/// A grant token ties each grant to one claim. The claim carries <c>claimSeq</c>, the change's launch seq of <c>claim-repos</c>; the repository keeps it in
+/// <c>claims</c> (an array of <c>{ change, seq }</c> covering the holder and every queued change) and every <c>repos.granted</c> carries it back as
+/// <c>grantFor</c>. The change takes the grant only when <c>grantFor == claimSeq</c>, so a grant held for an earlier entry of <c>awaitingRepos</c> that is
+/// replayed into a later one is dropped.
+/// </remarks>
 public sealed class RepoLock(EntityCommands commands)
 {
     /// <summary>The entity type of a product repository.</summary>
@@ -23,18 +29,20 @@ public sealed class RepoLock(EntityCommands commands)
     }
 
     /// <summary>
-    /// The change side of a claim. Makes sure the repository entity exists (the first claim creates it), then submits <c>claim</c> and settles:
-    /// the repository answers with <c>repos.granted</c> when the change is its holder.
+    /// The change side of a claim. Makes sure the repository entity exists (the first claim creates it), then submits <c>claim</c> with this launch's seq as
+    /// <c>claimSeq</c> and settles with the same value written to the change: the repository answers with <c>repos.granted</c>, which the change takes only
+    /// once <c>claimSeq</c> is written, so an early grant is held, not lost.
     /// </summary>
     public async Task<ActivityResult> ClaimHold(ActivityContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var repoEntity = ctx.Str("repoEntity");
         await commands.Ensure(repoEntity, RepoType, new JsonObject { ["path"] = ctx.Str("repo") });
-        var status = await commands.Submit($"claim-{repoEntity}-{ctx.EntityId}-{ctx.Seq}", repoEntity, "claim", new JsonObject { ["claimant"] = ctx.EntityId });
+        var payload = new JsonObject { ["claimant"] = ctx.EntityId, ["claimSeq"] = ctx.Seq };
+        var status = await commands.Submit($"claim-{repoEntity}-{ctx.EntityId}-{ctx.Seq}", repoEntity, "claim", payload);
         return status == CommandStatus.DroppedUnhandled
             ? throw new InvalidOperationException($"{repoEntity} takes no claim in its current state; the change would wait for a grant that cannot come.")
-            : ActivityResult.Settle();
+            : ActivityResult.Settle(new JsonObject { ["claimSeq"] = ctx.Seq });
     }
 
     /// <summary>
@@ -53,32 +61,51 @@ public sealed class RepoLock(EntityCommands commands)
         return ActivityResult.Settle();
     }
 
-    /// <summary><c>granting</c>: the holder when the hand-off set one, else the claimant, becomes the holder and is told <c>repos.granted</c>.</summary>
+    /// <summary><c>granting</c>: the holder when the hand-off set one, else the claimant, becomes the holder and is told <c>repos.granted</c> for its claim.</summary>
     public async Task<ActivityResult> Grant(ActivityContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        var claims = ClaimsOf(ctx);
         var holder = ctx.OptStr("holder");
-        var target = string.IsNullOrEmpty(holder) ? ctx.Str("claimant") : holder;
-        await Tell(ctx, target);
-        return ActivityResult.Raise("granted", new JsonObject { ["holder"] = target });
+        string target;
+        if (string.IsNullOrEmpty(holder))
+        {
+            target = ctx.Str("claimant");
+            Remember(claims, target, ctx);
+        }
+        else
+        {
+            target = holder;
+        }
+
+        await Tell(ctx, target, claims);
+        return ActivityResult.Raise("granted", new JsonObject { ["holder"] = target, ["claims"] = ToClaims(claims) });
     }
 
     /// <summary>
-    /// <c>queueing</c>: a claim arrived while the repository was held. The holder claiming again is granted again and not queued. A holder that has left
-    /// the holding states leaked its hold, which is dropped; the first waiting change, in arrival order, is granted. Anyone else joins the queue once.
-    /// All three raise <c>queued</c>, the only outcome of <c>queueing</c> that leads to <c>held</c>, so the chart needs no extra transition.
+    /// <c>queueing</c>: a claim arrived while the repository was held. A claimant that is not in a holding state is a stale claim and is ignored.
+    /// The holder claiming again is granted again for its new claim and not queued. A holder that has left the holding states leaked its hold, which is
+    /// dropped; the first waiting change that still holds a place, in arrival order, is granted. Anyone else joins the queue once.
+    /// All of these raise <c>queued</c>, the only outcome of <c>queueing</c> that leads to <c>held</c>, so the chart needs no extra transition.
     /// </summary>
     public async Task<ActivityResult> Queue(ActivityContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var claimant = ctx.Str("claimant");
+        if (!IsHolding(claimant))
+        {
+            return ActivityResult.Raise("queued");
+        }
+
+        var claims = ClaimsOf(ctx);
+        Remember(claims, claimant, ctx);
         var holder = ctx.OptStr("holder");
         var queue = QueueOf(ctx);
 
         if (claimant == holder)
         {
-            await Tell(ctx, claimant);
-            return ActivityResult.Raise("queued");
+            await Tell(ctx, claimant, claims);
+            return ActivityResult.Raise("queued", new JsonObject { ["claims"] = ToClaims(claims) });
         }
 
         if (!queue.Contains(claimant))
@@ -88,18 +115,21 @@ public sealed class RepoLock(EntityCommands commands)
 
         if (!string.IsNullOrEmpty(holder) && !IsHolding(holder))
         {
+            queue = [.. queue.Where(IsHolding)];
             var next = queue[0];
             queue.RemoveAt(0);
-            await Tell(ctx, next);
-            return ActivityResult.Raise("queued", new JsonObject { ["holder"] = next, ["queue"] = ToArray(queue) });
+            Prune(claims, next, queue);
+            await Tell(ctx, next, claims);
+            return ActivityResult.Raise("queued", new JsonObject { ["holder"] = next, ["queue"] = ToArray(queue), ["claims"] = ToClaims(claims) });
         }
 
-        return ActivityResult.Raise("queued", new JsonObject { ["queue"] = ToArray(queue) });
+        return ActivityResult.Raise("queued", new JsonObject { ["queue"] = ToArray(queue), ["claims"] = ToClaims(claims) });
     }
 
     /// <summary>
-    /// <c>releasing</c>: frees the repository or hands it to the first waiting change (<c>granting</c> then tells that change). A release from a change that
-    /// is not the holder, or that is in a holding state again (a late release), is <c>release.ignored</c>; a releaser that is queued and not holding also leaves the queue.
+    /// <c>releasing</c>: frees the repository or hands it to the first waiting change that still holds a place (<c>granting</c> then tells that change).
+    /// A release from a change that is not the holder, or that is in a holding state again (a late release), is <c>release.ignored</c>; a releaser that is
+    /// queued and not holding also leaves the queue. Queued changes that are no longer in a holding state are dropped before the next one is chosen.
     /// </summary>
     public ActivityResult Release(ActivityContext ctx)
     {
@@ -107,30 +137,78 @@ public sealed class RepoLock(EntityCommands commands)
         var releaser = ctx.Str("releaser");
         var holder = ctx.OptStr("holder");
         var queue = QueueOf(ctx);
+        var claims = ClaimsOf(ctx);
         var holding = IsHolding(releaser);
 
         if (releaser != holder || holding)
         {
-            return !holding && queue.Remove(releaser)
-                ? ActivityResult.Raise("release.ignored", new JsonObject { ["queue"] = ToArray(queue) })
-                : ActivityResult.Raise("release.ignored");
+            if (holding || !queue.Remove(releaser))
+            {
+                return ActivityResult.Raise("release.ignored");
+            }
+
+            claims.Remove(releaser);
+            return ActivityResult.Raise("release.ignored", new JsonObject { ["queue"] = ToArray(queue), ["claims"] = ToClaims(claims) });
         }
 
-        queue.RemoveAll(q => q == releaser);
+        queue = [.. queue.Where(q => q != releaser && IsHolding(q))];
         if (queue.Count == 0)
         {
-            return ActivityResult.Raise("freed", new JsonObject { ["holder"] = null, ["queue"] = new JsonArray() });
+            return ActivityResult.Raise("freed", new JsonObject { ["holder"] = null, ["queue"] = new JsonArray(), ["claims"] = new JsonArray() });
         }
 
         var next = queue[0];
         queue.RemoveAt(0);
-        return ActivityResult.Raise("handed", new JsonObject { ["holder"] = next, ["queue"] = ToArray(queue) });
+        Prune(claims, next, queue);
+        return ActivityResult.Raise("handed", new JsonObject { ["holder"] = next, ["queue"] = ToArray(queue), ["claims"] = ToClaims(claims) });
     }
 
     private bool IsHolding(string change) => commands.StateOf(change) is { } state && HoldingStates.Light.Contains(state);
 
-    private Task<CommandStatus> Tell(ActivityContext ctx, string change) =>
-        commands.Submit($"grant-{ctx.EntityId}-{change}-{ctx.Seq}", change, "repos.granted", null);
+    /// <summary>Tells <paramref name="change"/> <c>repos.granted</c> with <c>grantFor</c> set to the claim seq the repository holds for it.</summary>
+    private Task<CommandStatus> Tell(ActivityContext ctx, string change, Dictionary<string, long> claims) =>
+        commands.Submit(
+            $"grant-{ctx.EntityId}-{change}-{ctx.Seq}",
+            change,
+            "repos.granted",
+            new JsonObject { ["grantFor"] = claims.TryGetValue(change, out var seq) ? seq : null });
+
+    private static void Remember(Dictionary<string, long> claims, string change, ActivityContext ctx)
+    {
+        if (ctx.Data["claimSeq"] is JsonValue v && v.TryGetValue<long>(out var seq))
+        {
+            claims[change] = seq;
+        }
+    }
+
+    /// <summary>Keeps the claim of the new holder and of each queued change; every other entry belongs to a change that left.</summary>
+    private static void Prune(Dictionary<string, long> claims, string holder, List<string> queue)
+    {
+        foreach (var change in claims.Keys.Where(c => c != holder && !queue.Contains(c)).ToList())
+        {
+            claims.Remove(change);
+        }
+    }
+
+    private static Dictionary<string, long> ClaimsOf(ActivityContext ctx)
+    {
+        var claims = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (ctx.Data["claims"] is JsonArray a)
+        {
+            foreach (var item in a.OfType<JsonObject>())
+            {
+                if (item["change"] is JsonValue c && c.TryGetValue<string>(out var change) && item["seq"] is JsonValue s && s.TryGetValue<long>(out var seq))
+                {
+                    claims[change] = seq;
+                }
+            }
+        }
+
+        return claims;
+    }
+
+    private static JsonArray ToClaims(Dictionary<string, long> claims) =>
+        new([.. claims.Select(c => (JsonNode)new JsonObject { ["change"] = c.Key, ["seq"] = c.Value })]);
 
     private static List<string> QueueOf(ActivityContext ctx) =>
         ctx.Data["queue"] is JsonArray a ? [.. a.Select(n => n!.GetValue<string>())] : [];

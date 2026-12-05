@@ -31,6 +31,21 @@
           "null"
         ]
       },
+      "claimSeq": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "claims": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object"
+        }
+      },
       "releaser": {
         "type": [
           "string",
