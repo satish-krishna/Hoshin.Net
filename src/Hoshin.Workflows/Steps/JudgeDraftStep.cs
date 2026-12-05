@@ -46,7 +46,7 @@ public sealed class DraftJudge(
                 $"{master} is on {(current is null ? "a detached HEAD" : $"branch '{current}'")}, not the master branch '{branch}'; refusing to judge the draft.");
         }
 
-        var judgedKey = ctx.Obj("run")?["key"] is JsonValue v && v.TryGetValue<string>(out var key) ? key : null;
+        var judgedKey = ctx.RunKey;
         var paths = Documents.Select(d => $"{dir}/{d}").ToList();
         var problems = Check(ctx, master, dir, paths);
         if (problems.Count > 0)

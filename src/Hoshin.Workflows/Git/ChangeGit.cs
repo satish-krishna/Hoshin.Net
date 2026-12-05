@@ -33,6 +33,17 @@ public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches b
     /// <summary>The paths that differ between two revs.</summary>
     public IReadOnlyList<string> ChangedFiles(string repo, string from, string to) => status.ChangedFilesBetween(repo, from, to, ["."]);
 
+    /// <summary>
+    /// Every path a run changed since <paramref name="fromRev"/>: the commits after it on HEAD, plus the checkout's uncommitted and untracked files
+    /// (listed file by file, never as a folder). Sorted, no duplicates.
+    /// </summary>
+    public IReadOnlyList<string> ChangesSince(string repo, string fromRev)
+    {
+        var paths = new HashSet<string>(status.ReportedPaths(repo, ["."]), StringComparer.Ordinal);
+        paths.UnionWith(ChangedFiles(repo, fromRev, "HEAD"));
+        return [.. paths.Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>The branch the checkout is on, or null when HEAD is detached.</summary>
     public string? CurrentBranch(string repo) => branches.CurrentBranch(repo);
 

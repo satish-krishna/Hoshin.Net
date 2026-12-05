@@ -29,4 +29,7 @@ public sealed class ActivityContext(string entityId, long seq, string state, Jso
 
     /// <summary>An object field, or null when it is absent or not an object.</summary>
     public JsonObject? Obj(string name) => Data[name] as JsonObject;
+
+    /// <summary>The key of the run the entity currently holds (<c>run.key</c>), or null when it holds none. Every judge writes it back as <c>judgedKey</c>.</summary>
+    public string? RunKey => Obj("run")?["key"] is JsonValue v && v.TryGetValue<string>(out var key) ? key : null;
 }

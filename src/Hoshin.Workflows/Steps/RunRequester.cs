@@ -65,30 +65,12 @@ public sealed class RunRequester(Reconcile reconcile, ChangeGit git, PlanReader 
         var task = tasks[index];
         IReadOnlyList<string> deny = step switch
         {
-            KataStep.Scaffold => TestFiles(task),
-            KataStep.WriteTests => ProductionFiles(task),
-            _ => [.. TestFiles(task), .. tasks.Take(index).SelectMany(TestFiles)],
+            KataStep.Scaffold => TaskPaths.TestFiles(task),
+            KataStep.WriteTests => TaskPaths.ProductionFiles(task),
+            _ => [.. TaskPaths.TestFiles(task), .. tasks.Take(index).SelectMany(TaskPaths.TestFiles)],
         };
         return (task, [.. deny.Distinct(StringComparer.Ordinal)]);
     }
 
-    private List<ParsedTask> ReadPlan(ActivityContext ctx)
-    {
-        var dir = ctx.Str("changeDir").Replace('\\', '/').TrimEnd('/');
-        var text = git.ReadAt(ctx.Str("masterRepo"), ctx.Str("masterBranch"), $"{dir}/plan.md");
-        var read = planReader.Read(text, $"{dir}/plan.md", null, ctx.OptStr("system"));
-        return read.Problems.Count > 0
-            ? throw new InvalidOperationException($"The accepted plan does not parse: {string.Join("; ", read.Problems.Select(p => p.Message))}")
-            : read.Document.Tasks;
-    }
-
-    private static IEnumerable<string> ChangedPaths(ParsedTask task) =>
-        task.Creates.Concat(task.Updates).Select(p => p.Replace('\\', '/'));
-
-    private static bool IsTest(ParsedTask task, string path) =>
-        TestPathClassifier.IsTestPath(path, WorkflowPlan.DefaultTestPatterns, task.Test is { Length: > 0 } argv ? TestPathClassifier.ExtractTestFilesFromArgv(argv) : null);
-
-    private static List<string> TestFiles(ParsedTask task) => [.. ChangedPaths(task).Where(p => IsTest(task, p))];
-
-    private static List<string> ProductionFiles(ParsedTask task) => [.. ChangedPaths(task).Where(p => !IsTest(task, p))];
+    private List<ParsedTask> ReadPlan(ActivityContext ctx) => AcceptedPlan.Tasks(git, planReader, ctx);
 }
