@@ -1,0 +1,6 @@
+{
+  "key": "greeting-implement-1-0-7",
+  "exitCode": 0,
+  "asked": false,
+  "summary": "Changed Greeter.Farewell to return the goodbye text."
+}

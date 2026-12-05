@@ -179,6 +179,57 @@
               "string",
               "null"
             ]
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skill": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "brief": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "denyPaths": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "interactive": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -189,6 +240,24 @@
         ],
         "properties": {
           "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exitCode": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "asked": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "summary": {
             "type": [
               "string",
               "null"

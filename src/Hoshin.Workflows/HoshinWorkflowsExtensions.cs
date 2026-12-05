@@ -1,7 +1,10 @@
+using Hoshin.Workflow.Common;
+using Hoshin.Workflow.Documents;
 using Hoshin.Workflow.Git;
 using Hoshin.Workflows.Activities;
 using Hoshin.Workflows.Definitions;
 using Hoshin.Workflows.Git;
+using Hoshin.Workflows.Steps;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shokunin.Hosting;
@@ -24,6 +27,8 @@ public static class HoshinWorkflowsExtensions
             ActivityCatalog.RegisterChart(builder, entityType, json);
         }
 
+        ActivityCatalog.Register(builder, RequestRunStep.Id, typeof(RequestRunStep));
+
         var services = builder.Services;
         services.TryAddSingleton<ICommandRunner, ProcessCommandRunner>();
         services.TryAddSingleton<ProcessGitClient>();
@@ -33,6 +38,9 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<IGitCommitter>(p => p.GetRequiredService<ProcessGitClient>());
         services.TryAddSingleton<ChangeGit>();
         services.TryAddSingleton<Reconcile>();
+        services.TryAddSingleton<IJsonSchemaValidator, EmbeddedSchemaValidator>();
+        services.TryAddSingleton<PlanReader>();
+        services.TryAddSingleton<RunRequester>();
         return builder;
     }
 }

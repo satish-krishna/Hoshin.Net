@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Definitions\*.statechart.json" />
+    <EmbeddedResource Include="Contracts\*.schema.json" />
   </ItemGroup>
 
   <ItemGroup>

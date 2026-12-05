@@ -15,6 +15,18 @@ public sealed class ChangeGit(IGitQuery query, IGitStatus status, IGitBranches b
     /// </summary>
     public string? BlobAt(string repo, string rev, string path) => status.BlobId(repo, rev, path.Replace('\\', '/').TrimEnd('/'));
 
+    /// <summary>
+    /// The text of <paramref name="path"/> at <paramref name="rev"/>, read from git and never from the working tree. A path that is not there, or a repository
+    /// or rev that cannot be read, throws: a document the caller needs is never silently empty.
+    /// </summary>
+    public string ReadAt(string repo, string rev, string path)
+    {
+        var normalized = path.Replace('\\', '/').TrimEnd('/');
+        return BlobAt(repo, rev, normalized) is null
+            ? throw new CouldNotRunException($"{normalized} is not in {repo} at {rev}")
+            : query.ShowFile(repo, rev, normalized) ?? throw new CouldNotRunException($"cannot read {normalized} in {repo} at {rev}");
+    }
+
     /// <summary>The commit at the tip of local <paramref name="branch"/>, or null when the branch does not exist.</summary>
     public string? Tip(string repo, string branch) => query.CommitOf(repo, $"refs/heads/{branch}");
 
