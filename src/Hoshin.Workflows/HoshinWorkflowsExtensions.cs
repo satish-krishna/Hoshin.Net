@@ -40,6 +40,8 @@ public static class HoshinWorkflowsExtensions
         ActivityCatalog.Register(builder, JudgeScaffoldStep.Id, typeof(JudgeScaffoldStep));
         ActivityCatalog.Register(builder, JudgeRedStep.Id, typeof(JudgeRedStep));
         ActivityCatalog.Register(builder, JudgeGreenStep.Id, typeof(JudgeGreenStep));
+        ActivityCatalog.Register(builder, JudgeReviewStep.Id, typeof(JudgeReviewStep));
+        ActivityCatalog.Register(builder, PublishStep.Id, typeof(PublishStep));
 
         var services = builder.Services;
         services.TryAddSingleton<ICommandRunner, ProcessCommandRunner>();
@@ -68,6 +70,11 @@ public static class HoshinWorkflowsExtensions
         services.TryAddSingleton<ScaffoldJudge>();
         services.TryAddSingleton<RedJudge>();
         services.TryAddSingleton<GreenJudge>();
+        services.TryAddSingleton<ReviewJudge>();
+        services.TryAddSingleton<ReviewReader>();
+        services.TryAddSingleton<IPullRequestClient, GhPullRequestClient>();
+        services.TryAddSingleton<IGitRunner>(p => p.GetRequiredService<ProcessGitClient>());
+        services.TryAddSingleton<BranchPublisher>();
         return builder;
     }
 }
